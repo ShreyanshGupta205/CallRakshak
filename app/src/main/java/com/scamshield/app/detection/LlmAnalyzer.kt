@@ -52,8 +52,6 @@ class LlmAnalyzer @Inject constructor(
             val options = LlmInference.LlmInferenceOptions.builder()
                 .setModelPath(modelPath)
                 .setMaxTokens(MAX_TOKENS)
-                .setTemperature(TEMPERATURE)
-                .setTopK(TOP_K)
                 .build()
 
             llmInference = LlmInference.createFromOptions(context, options)

@@ -120,7 +120,7 @@ class DataLifecycleManager @Inject constructor(
                     timestamp = detection.timestamp,
                     threatLevel = detection.threatLevel,
                     scamType = detection.scamType,
-                    userAction = detection.userAction,
+                    userAction = if (detection.wasBlocked) "Blocked" else if (detection.userMarkedSafe) "Marked Safe" else "Completed",
                     callDurationSeconds = detection.callDurationSeconds
                 )
             },

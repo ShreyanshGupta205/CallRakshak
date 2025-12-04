@@ -22,7 +22,7 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.FlightModeActive
+import androidx.compose.material.icons.filled.AirplanemodeActive
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
@@ -162,7 +162,7 @@ fun PrivacyDashboardScreen(
 
         // Test Offline
         ActionButton(
-            icon = Icons.Default.FlightModeActive,
+            icon = Icons.Default.AirplanemodeActive,
             text = "Test Offline Mode",
             description = "Verify app works in airplane mode",
             onClick = onVerifyOffline

@@ -25,8 +25,8 @@ room = "2.6.1"
 # DataStore
 datastore = "1.1.1"
 
-# ML Kit
-mlkitSpeechRecognition = "16.0.0-beta1"
+# ML Kit - Using Android's built-in SpeechRecognizer (no separate dependency needed)
+# mlkitSpeechRecognition = "16.0.0-beta1"
 
 # MediaPipe
 mediapipeTasks = "0.10.18"
@@ -69,8 +69,8 @@ room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 # DataStore
 datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 
-# ML Kit Speech Recognition (on-device)
-mlkit-speech-recognition = { group = "com.google.mlkit", name = "speech-recognition", version.ref = "mlkitSpeechRecognition" }
+# ML Kit Speech Recognition - Using Android's built-in SpeechRecognizer
+# No separate dependency needed - Android provides SpeechRecognizer API
 
 # MediaPipe LLM Inference
 mediapipe-tasks-genai = { group = "com.google.mediapipe", name = "tasks-genai", version.ref = "mediapipeTasks" }

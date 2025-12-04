@@ -8,7 +8,7 @@ plugins {
 
 android {
     namespace = "com.scamshield.app"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.scamshield.app"
@@ -87,8 +87,8 @@ dependencies {
     // DataStore Preferences
     implementation(libs.datastore.preferences)
 
-    // ML Kit Speech Recognition (on-device)
-    implementation(libs.mlkit.speech.recognition)
+    // Speech Recognition - Using Android's built-in SpeechRecognizer API
+    // No external dependency needed - provided by Android platform
 
     // MediaPipe LLM Inference (on-device Gemma)
     implementation(libs.mediapipe.tasks.genai)

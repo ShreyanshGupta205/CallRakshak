@@ -60,6 +60,11 @@
     - WRITE_EXTERNAL_STORAGE: No file exports
     -->
 
+    <!-- CRITICAL: Explicitly REMOVE network permissions added by dependencies -->
+    <!-- This ensures NO DATA can ever leave the device -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+
     <application
         android:name=".ScamShieldApp"
         android:allowBackup="false"
