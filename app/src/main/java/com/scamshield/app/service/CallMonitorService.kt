@@ -9,7 +9,11 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.telecom.TelecomManager
+import android.telephony.PhoneStateListener
+import android.telephony.TelephonyCallback
+import android.telephony.TelephonyManager
 import android.util.Log
+import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import com.scamshield.app.MainActivity
 import com.scamshield.app.R
@@ -83,6 +87,12 @@ class CallMonitorService : Service() {
     private var currentPhoneNumber: String? = null
     private var lastAssessment: ThreatAssessment? = null
 
+    // Direct call state listener as fallback for broadcast receiver
+    private var telephonyManager: TelephonyManager? = null
+    private var telephonyCallback: TelephonyCallback? = null
+    @Suppress("DEPRECATION")
+    private var phoneStateListener: PhoneStateListener? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -93,6 +103,106 @@ class CallMonitorService : Service() {
         overlayManager.onEndCallRequested = { endCurrentCall() }
         overlayManager.onDismissed = { onAlertDismissed() }
         overlayManager.onReportRequested = { assessment -> reportScam(assessment) }
+
+        // Register direct call state listener as fallback
+        registerCallStateListener()
+    }
+
+    /**
+     * Register a direct call state listener as fallback for the broadcast receiver.
+     * This ensures we detect call end even if the broadcast is missed.
+     */
+    private fun registerCallStateListener() {
+        telephonyManager = getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Android 12+ use TelephonyCallback
+            registerTelephonyCallback()
+        } else {
+            // Older Android use PhoneStateListener
+            registerPhoneStateListener()
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun registerTelephonyCallback() {
+        telephonyCallback = object : TelephonyCallback(), TelephonyCallback.CallStateListener {
+            override fun onCallStateChanged(state: Int) {
+                handleCallStateChange(state)
+            }
+        }
+
+        try {
+            telephonyManager?.registerTelephonyCallback(
+                mainExecutor,
+                telephonyCallback!!
+            )
+            Log.i(TAG, "TelephonyCallback registered")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to register TelephonyCallback", e)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun registerPhoneStateListener() {
+        phoneStateListener = object : PhoneStateListener() {
+            override fun onCallStateChanged(state: Int, phoneNumber: String?) {
+                handleCallStateChange(state)
+            }
+        }
+
+        try {
+            telephonyManager?.listen(
+                phoneStateListener,
+                PhoneStateListener.LISTEN_CALL_STATE
+            )
+            Log.i(TAG, "PhoneStateListener registered")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to register PhoneStateListener", e)
+        }
+    }
+
+    private fun handleCallStateChange(state: Int) {
+        Log.d(TAG, "Direct call state change: $state (monitoring: $isMonitoring)")
+
+        when (state) {
+            TelephonyManager.CALL_STATE_IDLE -> {
+                if (isMonitoring) {
+                    Log.i(TAG, "Call ended detected via direct listener - stopping monitoring")
+                    stopMonitoring()
+                }
+            }
+            TelephonyManager.CALL_STATE_OFFHOOK -> {
+                // Call active - monitoring should already be started by receiver
+                Log.d(TAG, "Call active detected via direct listener")
+            }
+            TelephonyManager.CALL_STATE_RINGING -> {
+                Log.d(TAG, "Incoming call detected via direct listener")
+            }
+        }
+    }
+
+    private fun unregisterCallStateListener() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            telephonyCallback?.let {
+                try {
+                    telephonyManager?.unregisterTelephonyCallback(it)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error unregistering TelephonyCallback", e)
+                }
+            }
+            telephonyCallback = null
+        } else {
+            @Suppress("DEPRECATION")
+            phoneStateListener?.let {
+                try {
+                    telephonyManager?.listen(it, PhoneStateListener.LISTEN_NONE)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error unregistering PhoneStateListener", e)
+                }
+            }
+            phoneStateListener = null
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -128,6 +238,7 @@ class CallMonitorService : Service() {
     override fun onDestroy() {
         Log.i(TAG, "CallMonitorService destroyed")
         stopMonitoring()
+        unregisterCallStateListener()
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -327,7 +438,17 @@ class CallMonitorService : Service() {
 
     private fun reportScam(assessment: ThreatAssessment) {
         Log.i(TAG, "User requested to report scam")
-        // TODO: Open FTC report URL or in-app report form
+        // Open FTC complaint form in browser
+        // The browser handles the network - our app doesn't need INTERNET permission
+        try {
+            val ftcUrl = "https://reportfraud.ftc.gov/"
+            val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(ftcUrl)).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            startActivity(intent)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to open FTC report URL", e)
+        }
     }
 
     private fun showPostCallSummary() {
@@ -411,7 +532,7 @@ class CallMonitorService : Service() {
         val builder = NotificationCompat.Builder(this, ScamShieldApp.CHANNEL_SERVICE)
             .setContentTitle(title)
             .setContentText(message)
-            .setSmallIcon(R.drawable.ic_launcher_foreground) // TODO: Replace with shield icon
+            .setSmallIcon(R.drawable.ic_shield)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)

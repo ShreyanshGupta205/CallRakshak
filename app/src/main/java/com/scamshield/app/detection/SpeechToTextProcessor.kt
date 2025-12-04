@@ -344,8 +344,77 @@ class SpeechToTextProcessor @Inject constructor(
     private fun handlePartialResult(text: String) {
         if (text.isBlank()) return
 
+        Log.d(TAG, "Partial result: $text")
+
         scope.launch {
             _partialResults.emit(text)
+        }
+
+        // IMMEDIATE keyword check on partial results - don't wait for 5 second window
+        checkForImmediateThreats(text)
+    }
+
+    /**
+     * Check partial text immediately for high-priority scam keywords.
+     * This provides faster detection without waiting for the 5-second context window.
+     */
+    private fun checkForImmediateThreats(text: String) {
+        val lowerText = text.lowercase()
+
+        // High-priority scam phrases that should trigger immediate analysis
+        val immediateThreats = listOf(
+            "gift card",
+            "wire transfer",
+            "wire money",
+            "send money",
+            "social security",
+            "irs" to "tax",
+            "arrest warrant",
+            "police coming",
+            "going to jail",
+            "virus" to "computer",
+            "tech support",
+            "microsoft calling",
+            "apple support",
+            "remote access",
+            "teamviewer",
+            "grandson" to "jail",
+            "granddaughter" to "hospital",
+            "don't tell anyone",
+            "keep this secret",
+            "bitcoin",
+            "cryptocurrency",
+            "zelle",
+            "western union"
+        )
+
+        val foundThreat = immediateThreats.any { threat ->
+            when (threat) {
+                is String -> lowerText.contains(threat)
+                is Pair<*, *> -> lowerText.contains(threat.first.toString()) &&
+                                 lowerText.contains(threat.second.toString())
+                else -> false
+            }
+        }
+
+        if (foundThreat) {
+            Log.w(TAG, "IMMEDIATE THREAT DETECTED in partial: $text")
+
+            // Add to conversation window immediately with high priority
+            conversationWindow.addTranscription(
+                text = text,
+                confidence = 0.9f,
+                speaker = Speaker.CALLER, // Assume threat from caller
+                startTime = System.currentTimeMillis() - 200,
+                endTime = System.currentTimeMillis()
+            )
+
+            // Force emit context immediately for detection
+            scope.launch {
+                val context = conversationWindow.getContext()
+                _conversationContext.emit(context)
+                Log.w(TAG, "Forced immediate context emission for threat detection")
+            }
         }
     }
 

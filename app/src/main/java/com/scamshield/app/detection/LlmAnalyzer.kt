@@ -3,6 +3,7 @@ package com.scamshield.app.detection
 import android.content.Context
 import android.util.Log
 import com.google.mediapipe.tasks.genai.llminference.LlmInference
+import com.scamshield.app.ml.GemmaModelManager
 import com.scamshield.app.model.ScamType
 import com.scamshield.app.stt.ConversationContext
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -30,24 +31,37 @@ import javax.inject.Singleton
  */
 @Singleton
 class LlmAnalyzer @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val modelManager: GemmaModelManager
 ) {
     private var llmInference: LlmInference? = null
     private var isInitialized = false
 
     /**
      * Initialize the LLM model.
+     * Extracts bundled model from assets if needed.
      */
     suspend fun initialize(): Boolean = withContext(Dispatchers.IO) {
         if (isInitialized) return@withContext true
 
         try {
-            val modelPath = getModelPath()
+            // First, extract model from assets if bundled and not yet extracted
+            if (!modelManager.isModelReady()) {
+                Log.i(TAG, "Model not ready, attempting extraction from assets...")
+                val extracted = modelManager.extractModelIfNeeded()
+                if (!extracted) {
+                    Log.w(TAG, "Model extraction failed or model not bundled")
+                }
+            }
 
-            if (!File(modelPath).exists()) {
-                Log.e(TAG, "Model file not found at: $modelPath")
+            val modelPath = modelManager.getAvailableModelPath()
+
+            if (modelPath == null) {
+                Log.e(TAG, "Model file not found in any location")
                 return@withContext false
             }
+
+            Log.i(TAG, "Loading model from: $modelPath (${File(modelPath).length() / 1024 / 1024}MB)")
 
             val options = LlmInference.LlmInferenceOptions.builder()
                 .setModelPath(modelPath)
@@ -161,7 +175,9 @@ Based on this conversation, respond with ONLY this JSON (no other text):
             val threatScore = json.optDouble("threat_score", 0.0).toFloat()
                 .coerceIn(0f, 1f)
 
-            val scamTypeStr = json.optString("scam_type", null)
+            val scamTypeStr: String? = if (json.has("scam_type") && !json.isNull("scam_type")) {
+                json.getString("scam_type")
+            } else null
             val scamType = parseScamType(scamTypeStr)
 
             val indicatorsArray = json.optJSONArray("indicators")
@@ -256,23 +272,6 @@ Based on this conversation, respond with ONLY this JSON (no other text):
             isValid = false,
             processingTimeMs = System.currentTimeMillis() - startTime
         )
-    }
-
-    private fun getModelPath(): String {
-        // Check for model in assets or external storage
-        val assetPath = context.filesDir.absolutePath + "/gemma-2b-it-gpu-int4.bin"
-
-        // Also check common locations
-        val alternativePaths = listOf(
-            "/data/local/tmp/gemma-2b-it-gpu-int4.bin",
-            context.getExternalFilesDir(null)?.absolutePath + "/gemma-2b-it-gpu-int4.bin"
-        )
-
-        return if (File(assetPath).exists()) {
-            assetPath
-        } else {
-            alternativePaths.firstOrNull { File(it).exists() } ?: assetPath
-        }
     }
 
     companion object {

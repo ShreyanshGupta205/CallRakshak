@@ -101,7 +101,7 @@ class AlertNotificationManager @Inject constructor(
         val endCallIntent = createEndCallIntent()
 
         val notification = NotificationCompat.Builder(context, CHANNEL_CRITICAL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground) // TODO: Replace with alert icon
+            .setSmallIcon(R.drawable.ic_alert)
             .setContentTitle("DANGER: Possible Scam!")
             .setContentText(assessment.scamType?.displayName ?: "Suspicious call detected")
             .setStyle(
@@ -138,7 +138,7 @@ class AlertNotificationManager @Inject constructor(
         val contentIntent = createContentIntent()
 
         val notification = NotificationCompat.Builder(context, CHANNEL_HIGH)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_alert)
             .setContentTitle("Warning: Suspicious Call")
             .setContentText("This call has warning signs")
             .setStyle(
@@ -169,7 +169,7 @@ class AlertNotificationManager @Inject constructor(
         val contentIntent = createContentIntent()
 
         val notification = NotificationCompat.Builder(context, CHANNEL_MEDIUM)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_shield)
             .setContentTitle("Call Advisory")
             .setContentText("Some suspicious patterns detected")
             .setStyle(

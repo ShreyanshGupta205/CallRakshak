@@ -301,20 +301,44 @@ class OverlayManager @Inject constructor(
 
     /**
      * Lifecycle owner for overlay ComposeViews.
+     * Uses lazy initialization to avoid lifecycle issues during construction.
      */
-    private val overlayLifecycleOwner = object : LifecycleOwner, SavedStateRegistryOwner {
-        private val lifecycleRegistry = LifecycleRegistry(this)
-        private val savedStateRegistryController = SavedStateRegistryController.create(this)
+    private val overlayLifecycleOwner: OverlayLifecycleOwner by lazy {
+        OverlayLifecycleOwner()
+    }
+
+    /**
+     * Custom LifecycleOwner for overlay views.
+     * Properly initializes lifecycle before SavedStateRegistryController.
+     */
+    private class OverlayLifecycleOwner : LifecycleOwner, SavedStateRegistryOwner {
+        private val lifecycleRegistry: LifecycleRegistry = LifecycleRegistry(this)
+        private val savedStateRegistryController: SavedStateRegistryController
+
+        override val lifecycle: Lifecycle
+            get() = lifecycleRegistry
+
+        override val savedStateRegistry: SavedStateRegistry
+            get() = savedStateRegistryController.savedStateRegistry
 
         init {
-            lifecycleRegistry.currentState = Lifecycle.State.RESUMED
+            // Set lifecycle state FIRST before creating SavedStateRegistryController
+            lifecycleRegistry.currentState = Lifecycle.State.INITIALIZED
+
+            // Now create the controller - lifecycle is available
+            savedStateRegistryController = SavedStateRegistryController.create(this)
+
+            // Perform attach and restore
             savedStateRegistryController.performAttach()
             savedStateRegistryController.performRestore(null)
+
+            // Move to RESUMED state
+            lifecycleRegistry.currentState = Lifecycle.State.RESUMED
         }
 
-        override val lifecycle: Lifecycle = lifecycleRegistry
-        override val savedStateRegistry: SavedStateRegistry =
-            savedStateRegistryController.savedStateRegistry
+        fun handleDestroy() {
+            lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
+        }
     }
 
     companion object {

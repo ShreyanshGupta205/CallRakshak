@@ -10,6 +10,9 @@ android {
     namespace = "com.scamshield.app"
     compileSdk = 36
 
+    // AI Pack for bundled Gemma model
+    assetPacks += listOf(":gemma_model")
+
     defaultConfig {
         applicationId = "com.scamshield.app"
         minSdk = 26
@@ -52,6 +55,11 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+
+    // Don't compress model files if bundled in assets
+    androidResources {
+        noCompress += listOf("bin", "tflite")
     }
 }
 

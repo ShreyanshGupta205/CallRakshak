@@ -23,8 +23,10 @@ import com.scamshield.app.data.preferences.UserPreferencesRepository
 import com.scamshield.app.permission.PermissionManager
 import com.scamshield.app.service.CallMonitorService
 import com.scamshield.app.ui.screens.DashboardScreen
+import com.scamshield.app.ui.screens.DetectionDetailScreen
 import com.scamshield.app.ui.screens.HistoryScreen
 import com.scamshield.app.ui.screens.OnboardingScreen
+import com.scamshield.app.ui.screens.PrivacyDashboardScreen
 import com.scamshield.app.ui.screens.SettingsScreen
 import com.scamshield.app.ui.theme.ScamShieldTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -130,6 +132,9 @@ fun ScamShieldApp(
                     },
                     onNavigateToHistory = {
                         navController.navigate(Screen.History.route)
+                    },
+                    onNavigateToPrivacy = {
+                        navController.navigate(Screen.Privacy.route)
                     }
                 )
             }
@@ -148,7 +153,32 @@ fun ScamShieldApp(
                         navController.popBackStack()
                     },
                     onDetectionClick = { detectionId ->
-                        // TODO: Navigate to detection details
+                        navController.navigate(Screen.DetectionDetail.createRoute(detectionId))
+                    }
+                )
+            }
+
+            composable(
+                route = Screen.DetectionDetail.route,
+                arguments = listOf(
+                    androidx.navigation.navArgument("id") {
+                        type = androidx.navigation.NavType.LongType
+                    }
+                )
+            ) { backStackEntry ->
+                val detectionId = backStackEntry.arguments?.getLong("id") ?: 0L
+                DetectionDetailScreen(
+                    detectionId = detectionId,
+                    onNavigateBack = {
+                        navController.popBackStack()
+                    }
+                )
+            }
+
+            composable(Screen.Privacy.route) {
+                PrivacyDashboardScreen(
+                    onNavigateBack = {
+                        navController.popBackStack()
                     }
                 )
             }
@@ -164,6 +194,7 @@ sealed class Screen(val route: String) {
     data object Dashboard : Screen("dashboard")
     data object Settings : Screen("settings")
     data object History : Screen("history")
+    data object Privacy : Screen("privacy")
     data object DetectionDetail : Screen("detection/{id}") {
         fun createRoute(id: Long) = "detection/$id"
     }

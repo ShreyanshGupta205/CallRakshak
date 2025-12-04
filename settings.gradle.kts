@@ -21,4 +21,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "Scam Shield"
 include(":app")
+include(":gemma_model")
  

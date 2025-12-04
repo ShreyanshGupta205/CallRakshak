@@ -83,3 +83,16 @@ Thumbs.db
 secrets.properties
 api_keys.properties
 credentials.json
+
+# Temp files and build artifacts
+*.apks
+*.jar
+bundletool.jar
+universal_apk/
+temp_apks/
+nul
+.idea/
+
+# Large extracted model file (use AI pack instead)
+gemma-2b-it-gpu-int4.bin
+ScamShield-with-Gemma.apk

@@ -60,9 +60,10 @@ data class ConversationContext(
 
     /**
      * Check if there's enough content for analysis.
+     * Lowered thresholds for faster scam detection.
      */
     val hasSubstantialContent: Boolean
-        get() = combinedTranscript.length >= 50 || totalUtterances >= 3
+        get() = combinedTranscript.length >= 10 || totalUtterances >= 1
 
     /**
      * Get caller text only (for scam pattern analysis).

@@ -219,7 +219,8 @@ class ConversationWindow(
         const val MAX_WINDOW_DURATION_SECONDS = 60
         const val MAX_TOKENS = 500
 
-        private const val MIN_CONTENT_LENGTH = 50
-        private const val MIN_UTTERANCES = 3
+        // Lowered thresholds for faster detection - we want to catch scam phrases immediately
+        private const val MIN_CONTENT_LENGTH = 10  // ~2 words minimum
+        private const val MIN_UTTERANCES = 1        // Single utterance can trigger
     }
 }
