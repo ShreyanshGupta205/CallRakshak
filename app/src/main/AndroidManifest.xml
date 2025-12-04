@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+    ██████╗ ██████╗ ██╗██╗   ██╗ █████╗  ██████╗██╗   ██╗
+    ██╔══██╗██╔══██╗██║██║   ██║██╔══██╗██╔════╝╚██╗ ██╔╝
+    ██████╔╝██████╔╝██║██║   ██║███████║██║      ╚████╔╝
+    ██╔═══╝ ██╔══██╗██║╚██╗ ██╔╝██╔══██║██║       ╚██╔╝
+    ██║     ██║  ██║██║ ╚████╔╝ ██║  ██║╚██████╗   ██║
+    ╚═╝     ╚═╝  ╚═╝╚═╝  ╚═══╝  ╚═╝  ╚═╝ ╚═════╝   ╚═╝
+
+    PRIVACY-FIRST ARCHITECTURE
+
+    CRITICAL: NO INTERNET PERMISSION - This app is 100% offline
+    All AI inference happens on-device via ML Kit and MediaPipe
+
+    NO INTERNET PERMISSION = NO DATA EXFILTRATION POSSIBLE
+
+    Verify yourself:
+    $ aapt dump permissions scam-shield.apk | grep INTERNET
+    (returns nothing)
+    -->
+
+    <!-- Audio capture for call monitoring - NEVER SAVED TO DISK -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Phone state to detect incoming/outgoing calls -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+
+    <!-- Contacts to skip monitoring trusted callers - Names never stored -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+
+    <!-- Foreground service for continuous monitoring -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+
+    <!-- Overlay for scam alerts - The key protection feature -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!-- Notifications for Android 13+ -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Restart service after device reboot -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Vibration for alerts -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- End calls programmatically -->
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+
+    <!--
+    PERMISSIONS WE INTENTIONALLY DO NOT REQUEST:
+    - INTERNET: Cannot connect to any server (PRIVACY GUARANTEE)
+    - READ_CALL_LOG: Don't need call history
+    - WRITE_CONTACTS: We never modify contacts
+    - ACCESS_FINE_LOCATION: Don't need, don't want
+    - CAMERA: Not relevant
+    - WRITE_EXTERNAL_STORAGE: No file exports
+    -->
+
+    <application
+        android:name=".ScamShieldApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.ScamShield"
+        tools:targetApi="34">
+
+        <!-- Main Activity -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.ScamShield">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Call Monitor Foreground Service -->
+        <service
+            android:name=".service.CallMonitorService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <!-- Boot Receiver to restart service -->
+        <receiver
+            android:name=".receiver.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Phone State Receiver -->
+        <receiver
+            android:name=".receiver.PhoneStateReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PHONE_STATE" />
+            </intent-filter>
+        </receiver>
+
+    </application>
+
+</manifest>
