@@ -39,16 +39,25 @@ class CallRakshakUiTest {
             }
         }
 
-        // Home screen renders CallRakshak branding & core actions
+        // Home screen renders CallRakshak branding, 5-tab bottom nav, Dial Pad FAB & core call action
         composeRule.onNodeWithText("CallRakshak").assertIsDisplayed()
-        composeRule.onNodeWithText("Start / Join Protected Call").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Demo Mode").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Scam Alert").performScrollTo().assertIsDisplayed()
-        composeRule.onAllNodesWithText("Privacy Centre").assertCountEquals(2)
-        composeRule.onNodeWithText("History").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Home").assertIsDisplayed()
+        composeRule.onNodeWithText("Calls").assertIsDisplayed()
+        composeRule.onNodeWithText("Contacts").assertIsDisplayed()
+        composeRule.onNodeWithText("Messages").assertIsDisplayed()
+        composeRule.onNodeWithText("Protection").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Open Dial Pad").assertIsDisplayed()
+        composeRule.onNodeWithText("Start / Join Protected Call").assertIsDisplayed()
 
-        // Navigate Home -> Start Call
-        composeRule.onNodeWithText("Start / Join Protected Call").performScrollTo().performClick()
+        // Navigate Home -> Protection tab to verify Protection Hub links
+        composeRule.onNodeWithText("Protection").performClick()
+        composeRule.onNodeWithText("Demo Mode").assertIsDisplayed()
+        composeRule.onNodeWithText("Scam Alert").assertIsDisplayed()
+        composeRule.onNodeWithText("Privacy Centre").assertIsDisplayed()
+
+        // Navigate back to Home -> Start Call
+        composeRule.onNodeWithText("Home").performClick()
+        composeRule.onNodeWithText("Start / Join Protected Call").performClick()
         composeRule.onNodeWithText("Start Protected Call").assertIsDisplayed()
 
         // Consent checkbox gates joining

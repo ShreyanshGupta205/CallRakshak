@@ -82,17 +82,16 @@ class DialerContactsHistoryUiTest {
             }
         }
 
-        // Open Contacts from Dashboard
-        composeRule.onNodeWithText("Contacts").performScrollTo().performClick()
+        // Open Contacts tab from 5-section Bottom Navigation
+        composeRule.onNodeWithText("Contacts").performClick()
         composeRule.onNodeWithText("Ananya Verma").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Call Ananya Verma").performClick()
         assertEquals("+919876500001", calledNumber)
 
-        // Back -> Open Call History from Dashboard
-        composeRule.onNodeWithContentDescription("Back").performClick()
-        composeRule.onNodeWithText("Call History").performScrollTo().performClick()
+        // Switch to Calls tab from Bottom Navigation
+        composeRule.onNodeWithText("Calls").performClick()
         composeRule.onNodeWithText("Bank Official").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Return call").performClick()
+        composeRule.onNodeWithContentDescription("Call Bank Official").performClick()
         assertEquals("+919876500002", calledNumber)
     }
 }

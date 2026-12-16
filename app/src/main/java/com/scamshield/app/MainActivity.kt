@@ -10,7 +10,21 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Message
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.Dialpad
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -22,13 +36,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.scamshield.app.audio.SpeakerIdentity
 import com.scamshield.app.calling.CallSessionState
+import com.scamshield.app.data.local.DetectionEntity
 import com.scamshield.app.data.preferences.SensitivityLevel
 import com.scamshield.app.data.preferences.UserPreferencesData
 import com.scamshield.app.data.preferences.UserPreferencesRepository
@@ -55,8 +72,10 @@ import com.scamshield.app.ui.screens.DemoModeScreen
 import com.scamshield.app.ui.screens.DetectionDetailScreen
 import com.scamshield.app.ui.screens.DialerScreen
 import com.scamshield.app.ui.screens.HistoryScreen
+import com.scamshield.app.ui.screens.MessagesHubScreen
 import com.scamshield.app.ui.screens.OnboardingScreen
 import com.scamshield.app.ui.screens.PrivacyDashboardScreen
+import com.scamshield.app.ui.screens.ProtectionHubScreen
 import com.scamshield.app.ui.screens.ScamAlertScreen
 import com.scamshield.app.ui.screens.ScamAlertUiModel
 import com.scamshield.app.ui.screens.SettingsScreen
@@ -227,6 +246,7 @@ fun ScamShieldApp(
         engineReady = engineReady,
         engineMessage = engineMessage,
         detectionCount = storedDetections.size,
+        localDetections = storedDetections,
         latestStoredAlert = latestStoredAlert,
         storedDataSummary = storedDataSummary,
         callSessionState = callSession,
@@ -323,6 +343,7 @@ fun CallRakshakNavHost(
     engineReady: Boolean = true,
     engineMessage: String = "sherpa-onnx Whisper Tiny INT8 + Silero VAD v4 (on-device)",
     detectionCount: Int = 0,
+    localDetections: List<DetectionEntity> = emptyList(),
     latestStoredAlert: ScamAlertUiModel? = null,
     storedDataSummary: StoredDataSummary? = null,
     callSessionState: CallSessionState? = null,
@@ -374,10 +395,28 @@ fun CallRakshakNavHost(
     onDeleteStoredLog: (Long) -> Unit = {}
 ) {
     val navController = rememberNavController()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
     val scope = rememberCoroutineScope()
     var activeAlert by remember { mutableStateOf(ScamAlertUiModel.noActiveAlert()) }
     var testFallbackSession by remember { mutableStateOf(CallSessionState()) }
     var handledDialEventId by remember { mutableStateOf(0L) }
+    var resolvedDialPrefill by remember(dialPrefillNumber) { mutableStateOf(dialPrefillNumber) }
+    fun requestDialPrefill(number: String) {
+        resolvedDialPrefill = number
+        onDialPrefillRequested(number)
+    }
+
+    val topLevelTabs = remember {
+        listOf(
+            Triple(Screen.Dashboard.route, "Home", Icons.Default.Home),
+            Triple(Screen.CallHistory.route, "Calls", Icons.Default.Call),
+            Triple(Screen.Contacts.route, "Contacts", Icons.Default.Contacts),
+            Triple(Screen.Messages.route, "Messages", Icons.AutoMirrored.Filled.Message),
+            Triple(Screen.Protection.route, "Protection", Icons.Default.Shield)
+        )
+    }
+    val showMainBottomNav = currentRoute in topLevelTabs.map { it.first }
 
     LaunchedEffect(latestDialIntentEvent?.id) {
         val event = latestDialIntentEvent ?: return@LaunchedEffect
@@ -392,7 +431,56 @@ fun CallRakshakNavHost(
         }
     }
 
-    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+    fun navigateTopTab(route: String) {
+        if (route == Screen.Contacts.route) onRefreshContacts()
+        if (route == Screen.CallHistory.route) onRefreshCallHistory()
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        bottomBar = {
+            if (showMainBottomNav) {
+                NavigationBar {
+                    topLevelTabs.forEach { (route, label, icon) ->
+                        val selected = currentRoute == route
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { navigateTopTab(route) },
+                            icon = { Icon(imageVector = icon, contentDescription = label) },
+                            label = { Text(text = label, maxLines = 1) }
+                        )
+                    }
+                }
+            }
+        },
+        floatingActionButton = {
+            if (showMainBottomNav) {
+                FloatingActionButton(
+                    onClick = {
+                        requestDialPrefill("")
+                        navController.navigate(Screen.Dialer.route) {
+                            launchSingleTop = true
+                        }
+                    },
+                    shape = CircleShape,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Dialpad,
+                        contentDescription = "Open Dial Pad"
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
         NavHost(
             navController = navController,
             startDestination = startDestination,
@@ -416,27 +504,34 @@ fun CallRakshakNavHost(
             }
 
             composable(Screen.Dashboard.route) {
+                val ctx = LocalContext.current
                 DashboardScreen(
                     isProtectionEnabled = preferences.isProtectionEnabled,
                     detectionCount = detectionCount,
                     latestThreatLevel = liveAlert?.riskLevel ?: latestStoredAlert?.riskLevel,
+                    latestAlertModel = liveAlert ?: latestStoredAlert,
+                    localDetections = localDetections,
+                    recentCalls = callHistoryEntries,
+                    contacts = contacts,
+                    hasCallLogPermission = hasCallLogPermission,
                     isDefaultDialer = defaultDialerRoleState.isDefaultDialer,
                     onNavigateToStartCall = {
                         navController.navigate(Screen.StartCall.route)
                     },
-                    onNavigateToDialer = {
-                        navController.navigate(Screen.Dialer.route)
+                    onNavigateToDialer = { number ->
+                        requestDialPrefill(number)
+                        navController.navigate(Screen.Dialer.route) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onNavigateToCalls = {
+                        navigateTopTab(Screen.CallHistory.route)
                     },
                     onNavigateToContacts = {
-                        onRefreshContacts()
-                        navController.navigate(Screen.Contacts.route)
+                        navigateTopTab(Screen.Contacts.route)
                     },
-                    onNavigateToCallHistory = {
-                        onRefreshCallHistory()
-                        navController.navigate(Screen.CallHistory.route)
-                    },
-                    onNavigateToDemoMode = {
-                        navController.navigate(Screen.DemoMode.route)
+                    onNavigateToProtection = {
+                        navigateTopTab(Screen.Protection.route)
                     },
                     onNavigateToScamAlert = {
                         activeAlert = liveAlert ?: latestStoredAlert ?: ScamAlertUiModel.noActiveAlert()
@@ -445,14 +540,25 @@ fun CallRakshakNavHost(
                     onNavigateToSettings = {
                         navController.navigate(Screen.Settings.route)
                     },
-                    onNavigateToHistory = {
-                        navController.navigate(Screen.History.route)
+                    onCallNumber = { number ->
+                        when (val result = onPlaceOutgoingCall(number, availableSimAccounts.firstOrNull())) {
+                            is OutgoingCallResult.Placed -> Unit
+                            is OutgoingCallResult.EmergencyHandoff -> {
+                                result.intent?.let { runCatching { ctx.startActivity(it) } }
+                            }
+                            is OutgoingCallResult.Failure -> {
+                                Toast.makeText(ctx, result.reason, Toast.LENGTH_SHORT).show()
+                                requestDialPrefill(number)
+                                navController.navigate(Screen.Dialer.route)
+                            }
+                            OutgoingCallResult.PermissionRequired -> {
+                                requestDialPrefill(number)
+                                navController.navigate(Screen.Dialer.route)
+                            }
+                        }
                     },
-                    onNavigateToPrivacy = {
-                        navController.navigate(Screen.Privacy.route)
-                    },
-                    onNavigateToDiagnostics = {
-                        navController.navigate(Screen.AudioDiagnostics.route)
+                    onOpenMessageScan = {
+                        navigateTopTab(Screen.Messages.route)
                     }
                 )
             }
@@ -612,7 +718,7 @@ fun CallRakshakNavHost(
 
             composable(Screen.Dialer.route) {
                 DialerScreen(
-                    initialNumber = dialPrefillNumber,
+                    initialNumber = resolvedDialPrefill,
                     openedFromDialIntent = openedFromDialIntent,
                     roleState = defaultDialerRoleState,
                     availableAccounts = availableSimAccounts,
@@ -648,6 +754,7 @@ fun CallRakshakNavHost(
                     contacts = contacts,
                     hasContactsPermission = hasContactsPermission,
                     pickedContact = pickedContact,
+                    showBackNavigation = false,
                     onRefreshContacts = onRefreshContacts,
                     onResolvePickedContactUri = onResolvePickedContact,
                     onClearPickedContact = onClearPickedContact,
@@ -659,17 +766,17 @@ fun CallRakshakNavHost(
                             }
                             is OutgoingCallResult.Failure -> {
                                 Toast.makeText(ctx, result.reason, Toast.LENGTH_SHORT).show()
-                                onDialPrefillRequested(number)
+                                requestDialPrefill(number)
                                 navController.navigate(Screen.Dialer.route)
                             }
                             OutgoingCallResult.PermissionRequired -> {
-                                onDialPrefillRequested(number)
+                                requestDialPrefill(number)
                                 navController.navigate(Screen.Dialer.route)
                             }
                         }
                     },
                     onDialContactNumber = { number ->
-                        onDialPrefillRequested(number)
+                        requestDialPrefill(number)
                         navController.navigate(Screen.Dialer.route) {
                             launchSingleTop = true
                         }
@@ -696,8 +803,10 @@ fun CallRakshakNavHost(
                 val ctx = LocalContext.current
                 CallHistoryScreen(
                     entries = callHistoryEntries,
+                    localDetections = localDetections,
                     hasCallLogPermission = hasCallLogPermission,
                     isDefaultDialer = defaultDialerRoleState.isDefaultDialer,
+                    showBackNavigation = false,
                     onRefreshCallHistory = onRefreshCallHistory,
                     onCallBack = { number ->
                         when (val result = onPlaceOutgoingCall(number, availableSimAccounts.firstOrNull())) {
@@ -707,22 +816,51 @@ fun CallRakshakNavHost(
                             }
                             is OutgoingCallResult.Failure -> {
                                 Toast.makeText(ctx, result.reason, Toast.LENGTH_SHORT).show()
-                                onDialPrefillRequested(number)
+                                requestDialPrefill(number)
                                 navController.navigate(Screen.Dialer.route)
                             }
                             OutgoingCallResult.PermissionRequired -> {
-                                onDialPrefillRequested(number)
+                                requestDialPrefill(number)
                                 navController.navigate(Screen.Dialer.route)
                             }
                         }
                     },
                     onOpenInDialer = { number ->
-                        onDialPrefillRequested(number)
+                        requestDialPrefill(number)
                         navController.navigate(Screen.Dialer.route) {
                             launchSingleTop = true
                         }
                     },
+                    onOpenContactDetails = {
+                        navigateTopTab(Screen.Contacts.route)
+                    },
                     onNavigateBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(Screen.Messages.route) {
+                MessagesHubScreen(
+                    onOpenDemoMode = { navController.navigate(Screen.DemoMode.route) },
+                    onOpenPrivacyCentre = { navController.navigate(Screen.Privacy.route) }
+                )
+            }
+
+            composable(Screen.Protection.route) {
+                ProtectionHubScreen(
+                    isProtectionEnabled = preferences.isProtectionEnabled,
+                    detectionCount = detectionCount,
+                    latestThreatLevel = liveAlert?.riskLevel ?: latestStoredAlert?.riskLevel,
+                    speechStatus = speechStatus,
+                    onOpenStartCall = { navController.navigate(Screen.StartCall.route) },
+                    onOpenDemoMode = { navController.navigate(Screen.DemoMode.route) },
+                    onOpenScamAlert = {
+                        activeAlert = liveAlert ?: latestStoredAlert ?: ScamAlertUiModel.noActiveAlert()
+                        navController.navigate(Screen.ScamAlert.route)
+                    },
+                    onOpenHistory = { navController.navigate(Screen.History.route) },
+                    onOpenPrivacy = { navController.navigate(Screen.Privacy.route) },
+                    onOpenDiagnostics = { navController.navigate(Screen.AudioDiagnostics.route) },
+                    onOpenSettings = { navController.navigate(Screen.Settings.route) }
                 )
             }
 
@@ -784,6 +922,8 @@ sealed class Screen(val route: String) {
     data object Dialer : Screen("dialer")
     data object Contacts : Screen("contacts")
     data object CallHistory : Screen("call_history")
+    data object Messages : Screen("messages")
+    data object Protection : Screen("protection")
     data object StartCall : Screen("start_call")
     data object ActiveCall : Screen("active_call/{roomId}/{participantName}") {
         fun createRoute(roomId: String, participantName: String): String =

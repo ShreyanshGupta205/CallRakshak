@@ -71,6 +71,7 @@ fun ContactsScreen(
     contacts: List<DeviceContact> = emptyList(),
     hasContactsPermission: Boolean = false,
     pickedContact: DeviceContact? = null,
+    showBackNavigation: Boolean = true,
     onRefreshContacts: () -> Unit = {},
     onResolvePickedContactUri: (android.net.Uri) -> Unit = {},
     onClearPickedContact: () -> Unit = {},
@@ -200,8 +201,10 @@ fun ContactsScreen(
             TopAppBar(
                 title = { Text("Contacts", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (showBackNavigation) {
+                        IconButton(onClick = onNavigateBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
                 actions = {
