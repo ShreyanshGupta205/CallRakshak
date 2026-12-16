@@ -238,6 +238,7 @@ fun ScamShieldApp(
     val storedDetections by dashboardViewModel.detections.collectAsState()
     val latestStoredAlert by dashboardViewModel.latestAlertUiModel.collectAsState()
     val storedDataSummary by privacyViewModel.storedDataSummary.collectAsState()
+    val permState by permissionManager.permissionState.collectAsState()
     val msgInputText by messagesViewModel.inputText.collectAsState()
     val msgWasShared by messagesViewModel.wasSharedInput.collectAsState()
     val msgLatestResult by messagesViewModel.latestResult.collectAsState()
@@ -278,6 +279,8 @@ fun ScamShieldApp(
         callSessionState = callSession,
         transcriptLines = transcriptLines,
         speechStatus = speechStatus,
+        hasMicPermission = permState.hasRecordAudio,
+        hasNotificationsPermission = permState.hasNotifications,
         currentThreatLevel = latestRisk?.threatLevel ?: ThreatLevel.SAFE,
         liveAlert = liveAlert,
         onCompleteOnboarding = { onStartProtection() },
@@ -387,6 +390,8 @@ fun CallRakshakNavHost(
     callSessionState: CallSessionState? = null,
     transcriptLines: List<CallTranscriptLine> = emptyList(),
     speechStatus: SpeechEngineStatus = SpeechEngineStatus(),
+    hasMicPermission: Boolean = false,
+    hasNotificationsPermission: Boolean = false,
     currentThreatLevel: ThreatLevel = ThreatLevel.SAFE,
     liveAlert: ScamAlertUiModel? = null,
     onCompleteOnboarding: () -> Unit = {},
@@ -955,6 +960,17 @@ fun CallRakshakNavHost(
                     detectionCount = detectionCount,
                     latestThreatLevel = liveAlert?.riskLevel ?: latestStoredAlert?.riskLevel,
                     speechStatus = speechStatus,
+                    engineReady = engineReady,
+                    engineMessage = engineMessage,
+                    localDetections = localDetections,
+                    messageScans = messageScanHistory,
+                    latestAlertModel = liveAlert ?: latestStoredAlert,
+                    isDefaultDialer = defaultDialerRoleState.isDefaultDialer,
+                    hasMicPermission = hasMicPermission,
+                    hasContactsPermission = hasContactsPermission,
+                    hasCallLogPermission = hasCallLogPermission,
+                    hasNotificationsPermission = hasNotificationsPermission,
+                    storedBytes = storedDataSummary?.totalStorageBytes ?: 0L,
                     onOpenStartCall = { navController.navigate(Screen.StartCall.route) },
                     onOpenDemoMode = { navController.navigate(Screen.DemoMode.route) },
                     onOpenScamAlert = {
@@ -962,6 +978,10 @@ fun CallRakshakNavHost(
                         navController.navigate(Screen.ScamAlert.route)
                     },
                     onOpenHistory = { navController.navigate(Screen.History.route) },
+                    onOpenDetectionDetail = { id ->
+                        navController.navigate(Screen.DetectionDetail.createRoute(id))
+                    },
+                    onOpenMessages = { navigateTopTab(Screen.Messages.route) },
                     onOpenPrivacy = { navController.navigate(Screen.Privacy.route) },
                     onOpenDiagnostics = { navController.navigate(Screen.AudioDiagnostics.route) },
                     onOpenSettings = { navController.navigate(Screen.Settings.route) }

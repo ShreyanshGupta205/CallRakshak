@@ -38,10 +38,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.scamshield.app.model.ThreatLevel
+import com.scamshield.app.ui.components.RiskBadge
+import com.scamshield.app.ui.theme.AmberWarning
+import com.scamshield.app.ui.theme.CrimsonAlert
 import com.scamshield.app.ui.theme.DangerRed
 import com.scamshield.app.ui.theme.DangerRedDark
-import com.scamshield.app.ui.theme.WarningOrange
-import com.scamshield.app.ui.theme.WarningYellow
+import com.scamshield.app.ui.theme.EmeraldTrust
+import com.scamshield.app.ui.theme.RakshakRadius
+import com.scamshield.app.ui.theme.RakshakSpacing
 import com.scamshield.app.ui.theme.White
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -90,10 +94,10 @@ fun ScamAlertScreen(
 ) {
     val bgColor = when (alert.riskLevel) {
         ThreatLevel.CRITICAL -> DangerRedDark
-        ThreatLevel.HIGH -> DangerRed
-        ThreatLevel.MEDIUM -> WarningOrange
-        ThreatLevel.LOW -> WarningYellow
-        ThreatLevel.SAFE -> Color(0xFF1B7F3A)
+        ThreatLevel.HIGH -> CrimsonAlert
+        ThreatLevel.MEDIUM -> AmberWarning
+        ThreatLevel.LOW -> Color(0xFFB45309)
+        ThreatLevel.SAFE -> EmeraldTrust
     }
 
     val timeStr = SimpleDateFormat("hh:mm:ss a", Locale.getDefault()).format(Date(alert.timestampMs))
@@ -151,9 +155,10 @@ fun ScamAlertScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(RakshakSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
+            RiskBadge(level = alert.riskLevel)
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(RakshakRadius.pill),
                 color = Color.Black.copy(alpha = 0.25f)
             ) {
                 Text(
@@ -164,7 +169,7 @@ fun ScamAlertScreen(
                 )
             }
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(RakshakRadius.pill),
                 color = Color.Black.copy(alpha = 0.25f)
             ) {
                 Text(
