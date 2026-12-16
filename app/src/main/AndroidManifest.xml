@@ -38,8 +38,9 @@
     <!-- Overlay for scam alerts - The key protection feature -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
-    <!-- Notifications for Android 13+ -->
+    <!-- Notifications & lockscreen incoming call UI for Android 13/14+ -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <!-- Restart service after device reboot -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -101,6 +102,21 @@
                 <data android:scheme="tel" />
             </intent-filter>
         </activity>
+
+        <!-- Dedicated Telecom Incoming / Active Cellular Call Activity -->
+        <activity
+            android:name=".ui.incall.InCallActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:showOnLockScreen="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.CallRakshak" />
+
+        <!-- Notification action receiver for Answer / Reject / HangUp -->
+        <receiver
+            android:name=".telecom.TelecomCallActionReceiver"
+            android:exported="false" />
 
         <!-- Android Telecom InCallService (required for ROLE_DIALER eligibility & SIM calls) -->
         <service

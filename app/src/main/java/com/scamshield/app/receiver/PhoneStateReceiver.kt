@@ -7,6 +7,8 @@ import android.telephony.TelephonyManager
 import android.util.Log
 import com.scamshield.app.service.CallMonitorService
 import com.scamshield.app.service.CallStateManager
+import com.scamshield.app.telecom.DefaultDialerRoleManager
+import com.scamshield.app.telecom.TelecomCallRepository
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -26,6 +28,12 @@ class PhoneStateReceiver : BroadcastReceiver() {
 
     @Inject
     lateinit var callStateManager: CallStateManager
+
+    @Inject
+    lateinit var defaultDialerRoleManager: DefaultDialerRoleManager
+
+    @Inject
+    lateinit var telecomCallRepository: TelecomCallRepository
 
     private var lastState = TelephonyManager.CALL_STATE_IDLE
     private var lastPhoneNumber: String? = null
@@ -68,6 +76,20 @@ class PhoneStateReceiver : BroadcastReceiver() {
         } catch (e: UninitializedPropertyAccessException) {
             // Hilt may not have injected yet if receiver was created by system
             Log.w(TAG, "CallStateManager not yet injected")
+        }
+
+        val isTelecomManaged = try {
+            defaultDialerRoleManager.refreshStatus().isDefaultDialer || telecomCallRepository.hasCalls()
+        } catch (_: UninitializedPropertyAccessException) {
+            false
+        }
+
+        if (isTelecomManaged) {
+            Log.d(TAG, "Telecom InCallService active; skipping legacy CallMonitorService capture on cellular call")
+            if (state == TelephonyManager.CALL_STATE_IDLE) {
+                lastPhoneNumber = null
+            }
+            return
         }
 
         when (state) {
