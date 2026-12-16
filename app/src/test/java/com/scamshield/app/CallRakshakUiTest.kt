@@ -66,10 +66,10 @@ class CallRakshakUiTest {
         composeRule.onNodeWithText("Mute").performClick()
         composeRule.onNodeWithText("Mic Muted").assertIsDisplayed()
 
-        // Navigate Active Call -> Scam Alert
-        composeRule.onNodeWithText("Preview Alert").performClick()
+        // Navigate Active Call -> Risk Status Screen
+        composeRule.onNodeWithText("Risk Status").performClick()
         composeRule.mainClock.advanceTimeBy(1000L)
-        composeRule.onNodeWithText("SCAM RISK DETECTED").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("NO ACTIVE SCAM ALERT").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("END CALL NOW").performScrollTo().assertIsDisplayed()
 
         // End call returns to Home Dashboard
@@ -77,10 +77,11 @@ class CallRakshakUiTest {
         composeRule.mainClock.advanceTimeBy(1000L)
         composeRule.onNodeWithText("CallRakshak").assertIsDisplayed()
 
-        // Navigate Home -> Settings and back
+        // Navigate Home -> Settings and verify real settings UI
         composeRule.onNodeWithContentDescription("Settings").performClick()
         composeRule.mainClock.advanceTimeBy(1000L)
-        composeRule.onNodeWithText("Detection Sensitivity").assertIsDisplayed()
+        composeRule.onNodeWithText("On-Device AI Engine").assertIsDisplayed()
+        composeRule.onNodeWithText("Calling Server Defaults").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Back").performClick()
         composeRule.mainClock.advanceTimeBy(1000L)
         composeRule.onNodeWithText("CallRakshak").assertIsDisplayed()

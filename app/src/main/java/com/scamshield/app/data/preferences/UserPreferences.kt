@@ -37,7 +37,10 @@ data class UserPreferencesData(
     val highContrastMode: Boolean = true,
     // Two-party consent: Play beep tone every 30 seconds during calls
     // Required in: CA, CT, FL, IL, MD, MA, MI, MT, NH, PA, WA
-    val twoPartyConsentBeep: Boolean = false
+    val twoPartyConsentBeep: Boolean = false,
+    val displayName: String = "User",
+    val liveKitServerUrl: String = "ws://10.0.2.2:7880",
+    val tokenServerUrl: String = "http://10.0.2.2:8080"
 )
 
 /**
@@ -112,6 +115,9 @@ class UserPreferencesRepository @Inject constructor(
         val FONT_SIZE = stringPreferencesKey("font_size")
         val HIGH_CONTRAST_MODE = booleanPreferencesKey("high_contrast_mode")
         val TWO_PARTY_CONSENT_BEEP = booleanPreferencesKey("two_party_consent_beep")
+        val DISPLAY_NAME = stringPreferencesKey("display_name")
+        val LIVEKIT_SERVER_URL = stringPreferencesKey("livekit_server_url")
+        val TOKEN_SERVER_URL = stringPreferencesKey("token_server_url")
     }
 
     /**
@@ -133,7 +139,10 @@ class UserPreferencesRepository @Inject constructor(
                 FontSize.valueOf(it)
             } ?: FontSize.LARGE,
             highContrastMode = prefs[PrefsKeys.HIGH_CONTRAST_MODE] ?: true,
-            twoPartyConsentBeep = prefs[PrefsKeys.TWO_PARTY_CONSENT_BEEP] ?: false
+            twoPartyConsentBeep = prefs[PrefsKeys.TWO_PARTY_CONSENT_BEEP] ?: false,
+            displayName = prefs[PrefsKeys.DISPLAY_NAME]?.takeIf { it.isNotBlank() } ?: "User",
+            liveKitServerUrl = prefs[PrefsKeys.LIVEKIT_SERVER_URL]?.takeIf { it.isNotBlank() } ?: "ws://10.0.2.2:7880",
+            tokenServerUrl = prefs[PrefsKeys.TOKEN_SERVER_URL]?.takeIf { it.isNotBlank() } ?: "http://10.0.2.2:8080"
         )
     }
 
@@ -205,6 +214,24 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setTwoPartyConsentBeep(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[PrefsKeys.TWO_PARTY_CONSENT_BEEP] = enabled
+        }
+    }
+
+    suspend fun setDisplayName(name: String) {
+        dataStore.edit { prefs ->
+            prefs[PrefsKeys.DISPLAY_NAME] = name.trim().ifBlank { "User" }
+        }
+    }
+
+    suspend fun setLiveKitServerUrl(url: String) {
+        dataStore.edit { prefs ->
+            prefs[PrefsKeys.LIVEKIT_SERVER_URL] = url.trim().ifBlank { "ws://10.0.2.2:7880" }
+        }
+    }
+
+    suspend fun setTokenServerUrl(url: String) {
+        dataStore.edit { prefs ->
+            prefs[PrefsKeys.TOKEN_SERVER_URL] = url.trim().ifBlank { "http://10.0.2.2:8080" }
         }
     }
 

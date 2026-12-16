@@ -48,22 +48,34 @@ import java.util.Date
 import java.util.Locale
 
 data class ScamAlertUiModel(
-    val riskLevel: ThreatLevel = ThreatLevel.HIGH,
-    val headline: String = "DO NOT SHARE YOUR OTP!",
-    val speakerLabel: String = "CALLER",
-    val scamCategory: String = "Bank Impersonation & OTP Request",
-    val reason: String = "The caller claimed to represent your bank and requested a one-time verification code.",
-    val safeResponse: String = "Say: \"I will verify directly with my bank\" and disconnect immediately.",
-    val recommendedAction: String = "Hang up and call the official helpline printed on your bank card.",
-    val indicators: List<String> = listOf(
-        "Bank impersonation claim",
-        "Requested OTP / PIN code",
-        "False urgency"
-    ),
+    val riskLevel: ThreatLevel,
+    val headline: String,
+    val speakerLabel: String,
+    val scamCategory: String,
+    val reason: String,
+    val safeResponse: String,
+    val recommendedAction: String,
+    val indicators: List<String> = emptyList(),
     val timestampMs: Long = System.currentTimeMillis(),
     val detectionLatencyMs: Long? = null,
-    val isDemoPreview: Boolean = true
-)
+    val isDemoPreview: Boolean = false
+) {
+    companion object {
+        fun noActiveAlert(): ScamAlertUiModel = ScamAlertUiModel(
+            riskLevel = ThreatLevel.SAFE,
+            headline = "NO ACTIVE SCAM ALERT",
+            speakerLabel = "ON-DEVICE MONITOR",
+            scamCategory = "Safe / Monitoring Ready",
+            reason = "No scam patterns have been detected in the current or recent calls.",
+            safeResponse = "Continue normal conversation. CallRakshak will warn you immediately if a threat appears.",
+            recommendedAction = "Never share OTPs, PINs, or remote-access codes over phone calls.",
+            indicators = emptyList(),
+            timestampMs = System.currentTimeMillis(),
+            detectionLatencyMs = null,
+            isDemoPreview = false
+        )
+    }
+}
 
 /**
  * Dedicated CallRakshak Scam Alert screen with clear reason, speaker attribution,
@@ -71,7 +83,7 @@ data class ScamAlertUiModel(
  */
 @Composable
 fun ScamAlertScreen(
-    alert: ScamAlertUiModel = ScamAlertUiModel(),
+    alert: ScamAlertUiModel = ScamAlertUiModel.noActiveAlert(),
     onEndCall: () -> Unit,
     onMarkSafe: () -> Unit,
     onDismiss: () -> Unit
@@ -120,7 +132,7 @@ fun ScamAlertScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
-            text = "SCAM RISK DETECTED",
+            text = if (alert.riskLevel == ThreatLevel.SAFE) "STATUS CHECK" else "SCAM RISK DETECTED",
             fontSize = 26.sp,
             fontWeight = FontWeight.Black,
             color = White,

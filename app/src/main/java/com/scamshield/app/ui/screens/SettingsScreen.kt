@@ -1,9 +1,9 @@
 package com.scamshield.app.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,30 +21,43 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import java.io.File
+import com.scamshield.app.BuildConfig
+import com.scamshield.app.data.preferences.SensitivityLevel
+import com.scamshield.app.data.preferences.UserPreferencesData
+import com.scamshield.app.speech.SpeechEngineStatus
 
 /**
- * Settings screen for configuring protection options.
+ * Real Settings screen persisted via UserPreferencesRepository & live sherpa-onnx engine status.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
+    preferences: UserPreferencesData = UserPreferencesData(),
+    engineReady: Boolean = true,
+    engineMessage: String = "sherpa-onnx Whisper Tiny INT8 + Silero VAD v4 (on-device)",
+    speechStatus: SpeechEngineStatus = SpeechEngineStatus(),
+    onProtectionEnabledChange: (Boolean) -> Unit = {},
+    onSensitivityLevelChange: (SensitivityLevel) -> Unit = {},
+    onSoundAlertsChange: (Boolean) -> Unit = {},
+    onVibrationAlertsChange: (Boolean) -> Unit = {},
+    onOverlayAlertsChange: (Boolean) -> Unit = {},
+    onHighContrastChange: (Boolean) -> Unit = {},
+    onTwoPartyConsentChange: (Boolean) -> Unit = {},
+    onSaveCallDefaults: (displayName: String, liveKitUrl: String, tokenServerUrl: String) -> Unit = { _, _, _ -> },
+    onVerifyEngine: () -> Unit = {},
     onNavigateBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
 
-    // Settings state
-    var protectionEnabled by remember { mutableStateOf(true) }
-    var sensitivityLevel by remember { mutableFloatStateOf(0.5f) }
-    var soundAlerts by remember { mutableStateOf(true) }
-    var vibrationAlerts by remember { mutableStateOf(true) }
-    var overlayAlerts by remember { mutableStateOf(true) }
-    var highContrastMode by remember { mutableStateOf(true) }
-    var twoPartyConsent by remember { mutableStateOf(false) }
+    var displayName by remember(preferences.displayName) { mutableStateOf(preferences.displayName) }
+    var liveKitUrl by remember(preferences.liveKitServerUrl) { mutableStateOf(preferences.liveKitServerUrl) }
+    var tokenUrl by remember(preferences.tokenServerUrl) { mutableStateOf(preferences.tokenServerUrl) }
 
-    // Check if Gemma model is installed
-    val modelInstalled = remember {
-        checkGemmaModelInstalled(context)
+    val sliderValue = when (preferences.sensitivityLevel) {
+        SensitivityLevel.LOW -> 0f
+        SensitivityLevel.BALANCED -> 0.34f
+        SensitivityLevel.HIGH -> 0.67f
+        SensitivityLevel.MAXIMUM -> 1f
     }
 
     Scaffold(
@@ -72,127 +85,206 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
-            // Protection Section
             SettingsSection(title = "Protection") {
                 SettingsToggle(
                     icon = Icons.Default.Shield,
                     title = "Enable Protection",
-                    subtitle = "Monitor calls for scams",
-                    checked = protectionEnabled,
-                    onCheckedChange = { protectionEnabled = it }
+                    subtitle = "Analyze live call transcripts locally for scams",
+                    checked = preferences.isProtectionEnabled,
+                    onCheckedChange = onProtectionEnabledChange
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Sensitivity Slider
                 Text(
-                    text = "Detection Sensitivity",
+                    text = "Detection Sensitivity (${preferences.sensitivityLevel.displayName})",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(start = 8.dp, top = 8.dp)
                 )
                 Text(
-                    text = when {
-                        sensitivityLevel < 0.33f -> "Low - Fewer alerts, may miss some scams"
-                        sensitivityLevel < 0.66f -> "Balanced - Recommended setting"
-                        else -> "High - More alerts, catches everything"
-                    },
+                    text = preferences.sensitivityLevel.description,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
                 )
                 Slider(
-                    value = sensitivityLevel,
-                    onValueChange = { sensitivityLevel = it },
+                    value = sliderValue,
+                    onValueChange = { value ->
+                        val next = when {
+                            value < 0.25f -> SensitivityLevel.LOW
+                            value < 0.55f -> SensitivityLevel.BALANCED
+                            value < 0.85f -> SensitivityLevel.HIGH
+                            else -> SensitivityLevel.MAXIMUM
+                        }
+                        onSensitivityLevelChange(next)
+                    },
                     modifier = Modifier.padding(horizontal = 8.dp)
                 )
             }
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // AI Model Section
-            SettingsSection(title = "AI Model (Gemma 2B)") {
-                AiModelStatus(
-                    isInstalled = modelInstalled,
-                    context = context
-                )
+            SettingsSection(title = "On-Device AI Engine") {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = if (engineReady) Icons.Default.CheckCircle else Icons.Default.Warning,
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp),
+                            tint = if (engineReady) Color(0xFF4CAF50) else Color(0xFFFF9800)
+                        )
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = speechStatus.activeModelName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = engineMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedButton(
+                        onClick = onVerifyEngine,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Verify Offline ASR & VAD")
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Alerts Section
+            SettingsSection(title = "Calling Server Defaults") {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = displayName,
+                        onValueChange = { displayName = it },
+                        label = { Text("Default Display Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = liveKitUrl,
+                        onValueChange = { liveKitUrl = it.trim() },
+                        label = { Text("Default LiveKit WebSocket URL") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = tokenUrl,
+                        onValueChange = { tokenUrl = it.trim() },
+                        label = { Text("Default Local Token Server URL") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            onSaveCallDefaults(displayName, liveKitUrl, tokenUrl)
+                            Toast.makeText(context, "Calling defaults saved", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Save Calling Defaults")
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
             SettingsSection(title = "Alerts") {
                 SettingsToggle(
                     icon = Icons.AutoMirrored.Filled.VolumeUp,
                     title = "Sound Alerts",
                     subtitle = "Play warning sounds",
-                    checked = soundAlerts,
-                    onCheckedChange = { soundAlerts = it }
+                    checked = preferences.soundOnAlert,
+                    onCheckedChange = onSoundAlertsChange
                 )
 
                 SettingsToggle(
                     icon = Icons.Default.Vibration,
                     title = "Vibration Alerts",
                     subtitle = "Vibrate on detection",
-                    checked = vibrationAlerts,
-                    onCheckedChange = { vibrationAlerts = it }
+                    checked = preferences.vibrateOnAlert,
+                    onCheckedChange = onVibrationAlertsChange
                 )
 
                 SettingsToggle(
                     icon = Icons.Default.Fullscreen,
                     title = "Overlay Alerts",
                     subtitle = "Show full-screen warnings",
-                    checked = overlayAlerts,
-                    onCheckedChange = { overlayAlerts = it }
+                    checked = preferences.showOverlayAlerts,
+                    onCheckedChange = onOverlayAlertsChange
                 )
             }
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Accessibility Section
-            SettingsSection(title = "Accessibility") {
+            SettingsSection(title = "Accessibility & Compliance") {
                 SettingsToggle(
                     icon = Icons.Default.Contrast,
                     title = "High Contrast Mode",
                     subtitle = "Improved visibility",
-                    checked = highContrastMode,
-                    onCheckedChange = { highContrastMode = it }
+                    checked = preferences.highContrastMode,
+                    onCheckedChange = onHighContrastChange
                 )
-            }
 
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Legal Section
-            SettingsSection(title = "Legal Compliance") {
                 SettingsToggle(
                     icon = Icons.Default.Gavel,
                     title = "Two-Party Consent Beep",
-                    subtitle = "For CA, CT, FL, IL, MD, MA, MI, MT, NH, PA, WA",
-                    checked = twoPartyConsent,
-                    onCheckedChange = { twoPartyConsent = it }
+                    subtitle = "Periodic audio disclosure cue during protected calls",
+                    checked = preferences.twoPartyConsentBeep,
+                    onCheckedChange = onTwoPartyConsentChange
                 )
             }
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // About Section
             SettingsSection(title = "About") {
                 SettingsItem(
                     icon = Icons.Default.Info,
                     title = "Version",
-                    subtitle = "1.0.0"
+                    subtitle = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
                 )
 
                 SettingsItem(
                     icon = Icons.Default.Code,
-                    title = "Open Source",
-                    subtitle = "View on GitHub"
+                    title = "Open Source Repository",
+                    subtitle = "github.com/ShreyanshGupta205/CallRakshak",
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse("https://github.com/ShreyanshGupta205/CallRakshak")
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }.onFailure {
+                            Toast.makeText(
+                                context,
+                                "https://github.com/ShreyanshGupta205/CallRakshak",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
                 )
 
                 SettingsItem(
                     icon = Icons.Default.Lock,
-                    title = "Privacy Policy",
-                    subtitle = "100% on-device, no data collection"
+                    title = "Privacy Architecture",
+                    subtitle = "On-device Whisper ASR & risk scoring • No cloud AI APIs"
                 )
             }
 
@@ -274,12 +366,21 @@ private fun SettingsToggle(
 private fun SettingsItem(
     icon: ImageVector,
     title: String,
-    subtitle: String
+    subtitle: String,
+    onClick: (() -> Unit)? = null
 ) {
-    Row(
-        modifier = Modifier
+    val rowModifier = if (onClick != null) {
+        Modifier
             .fillMaxWidth()
-            .padding(12.dp),
+            .clickable(onClick = onClick)
+            .padding(12.dp)
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .padding(12.dp)
+    }
+    Row(
+        modifier = rowModifier,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -303,191 +404,5 @@ private fun SettingsItem(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-    }
-}
-
-@Composable
-private fun AiModelStatus(
-    isInstalled: Boolean,
-    context: Context
-) {
-    var showInstructions by remember { mutableStateOf(false) }
-
-    Column(
-        modifier = Modifier.padding(12.dp)
-    ) {
-        // Status indicator
-        Row(
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = if (isInstalled) Icons.Default.CheckCircle else Icons.Default.Warning,
-                contentDescription = null,
-                modifier = Modifier.size(24.dp),
-                tint = if (isInstalled) Color(0xFF4CAF50) else Color(0xFFFF9800)
-            )
-
-            Spacer(modifier = Modifier.width(16.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (isInstalled) "Model Installed" else "Model Not Found",
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = if (isInstalled)
-                        "Advanced AI scam detection active"
-                    else
-                        "Using keyword detection only",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        if (!isInstalled) {
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Info card
-            Surface(
-                color = Color(0xFFFF9800).copy(alpha = 0.1f),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text(
-                        text = "Keyword detection is working!",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "For enhanced AI detection, install the Gemma 2B model (~1.5GB). This is optional.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            OutlinedButton(
-                onClick = { showInstructions = true },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Download,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("How to Install AI Model")
-            }
-        }
-
-        // Instructions dialog
-        if (showInstructions) {
-            AlertDialog(
-                onDismissRequest = { showInstructions = false },
-                title = {
-                    Text("Install Gemma 2B Model")
-                },
-                text = {
-                    Column {
-                        Text(
-                            "To enable advanced AI detection:",
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Text("1. Download the Gemma 2B INT4 model from Google AI:")
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(4.dp)
-                        ) {
-                            Text(
-                                text = "kaggle.com/models/google/gemma-2",
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(8.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("2. Rename the file to:")
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(4.dp)
-                        ) {
-                            Text(
-                                text = "gemma-2b-it-cpu-int4.bin",
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(8.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("3. Copy the file to:")
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(4.dp)
-                        ) {
-                            Text(
-                                text = "Android/data/com.scamshield.app/files/",
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(8.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("4. Restart the app")
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "Note: The app works without the model using keyword detection.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        // Copy path to clipboard
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        val clip = ClipData.newPlainText("Model Path", "Android/data/com.scamshield.app/files/")
-                        clipboard.setPrimaryClip(clip)
-                        Toast.makeText(context, "Path copied to clipboard", Toast.LENGTH_SHORT).show()
-                        showInstructions = false
-                    }) {
-                        Text("Copy Path")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showInstructions = false }) {
-                        Text("Close")
-                    }
-                }
-            )
-        }
-    }
-}
-
-/**
- * Check if Gemma model file exists in any supported location.
- * Mirrors GemmaModelManager.getAvailableModelPath() logic.
- */
-private fun checkGemmaModelInstalled(context: Context): Boolean {
-    val modelFilename = "gemma-2b-it-gpu-int4.bin"
-    val minSize = 500 * 1024 * 1024L // At least 500MB
-
-    val possiblePaths = listOf(
-        File(context.filesDir, modelFilename).absolutePath,
-        "/data/local/tmp/scamshield/$modelFilename",
-        context.getExternalFilesDir(null)?.let { File(it, modelFilename).absolutePath }
-    )
-
-    return possiblePaths.filterNotNull().any { path ->
-        val file = File(path)
-        file.exists() && file.length() > minSize
     }
 }

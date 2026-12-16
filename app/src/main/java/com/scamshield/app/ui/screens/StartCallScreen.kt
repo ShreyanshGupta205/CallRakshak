@@ -71,16 +71,19 @@ data class StartCallParams(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StartCallScreen(
+    initialParticipantName: String = "User",
+    initialServerUrl: String = CallSessionState.DEFAULT_LIVEKIT_URL,
+    initialTokenServerUrl: String = CallSessionState.DEFAULT_TOKEN_SERVER_URL,
     onNavigateBack: () -> Unit,
     onStartCall: (StartCallParams) -> Unit
 ) {
     var roomId by remember { mutableStateOf("rakshak-${Random.nextInt(1000, 9999)}") }
-    var participantName by remember { mutableStateOf("Shreyansh") }
+    var participantName by remember(initialParticipantName) { mutableStateOf(initialParticipantName) }
     var isHost by remember { mutableStateOf(true) }
     var consentChecked by remember { mutableStateOf(true) }
     var showServerOptions by remember { mutableStateOf(false) }
-    var serverUrl by remember { mutableStateOf(CallSessionState.DEFAULT_LIVEKIT_URL) }
-    var tokenServerUrl by remember { mutableStateOf(CallSessionState.DEFAULT_TOKEN_SERVER_URL) }
+    var serverUrl by remember(initialServerUrl) { mutableStateOf(initialServerUrl) }
+    var tokenServerUrl by remember(initialTokenServerUrl) { mutableStateOf(initialTokenServerUrl) }
     var manualToken by remember { mutableStateOf("") }
     var e2eePassphrase by remember { mutableStateOf("") }
     var isStarting by remember { mutableStateOf(false) }

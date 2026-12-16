@@ -65,6 +65,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.scamshield.app.privacy.NetworkStats
+import com.scamshield.app.privacy.SecurityAuditResult
 import com.scamshield.app.privacy.StorageStats
 import com.scamshield.app.ui.theme.SafeGreen
 import com.scamshield.app.ui.viewmodel.PrivacyViewModel
@@ -76,12 +77,17 @@ import com.scamshield.app.ui.viewmodel.PrivacyViewModel
 @Composable
 fun PrivacyDashboardScreen(
     onNavigateBack: () -> Unit,
+    onNavigateToViewAllData: () -> Unit = {},
     viewModel: PrivacyViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val storageStats by viewModel.storageStats.collectAsState()
     val networkStats by viewModel.networkStats.collectAsState()
     val auditResult by viewModel.auditResult.collectAsState()
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        viewModel.refresh()
+    }
 
     Scaffold(
         topBar = {
@@ -105,14 +111,8 @@ fun PrivacyDashboardScreen(
             modifier = Modifier.padding(paddingValues),
             storageStats = storageStats,
             networkStats = networkStats,
-            onViewAllData = {
-                viewModel.refresh()
-                Toast.makeText(
-                    context,
-                    "DB: ${storageStats.detectionLogCount} logs | Audio files: ${auditResult.complianceReport.noAudioFilesFound} | RAM queues: ${auditResult.localAudioQueueSize}/${auditResult.remoteAudioQueueSize}",
-                    Toast.LENGTH_LONG
-                ).show()
-            },
+            auditResult = auditResult,
+            onViewAllData = onNavigateToViewAllData,
             onDeleteAllLogs = {
                 viewModel.deleteAllDetectionLogs()
                 Toast.makeText(context, "All detection logs deleted", Toast.LENGTH_SHORT).show()
@@ -122,7 +122,6 @@ fun PrivacyDashboardScreen(
                 Toast.makeText(context, "All local app data deleted", Toast.LENGTH_SHORT).show()
             },
             onVerifyOffline = {
-                // Open airplane mode settings
                 try {
                     context.startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).apply {
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK
@@ -132,8 +131,20 @@ fun PrivacyDashboardScreen(
                 }
             },
             onViewSourceCode = {
-                // Open GitHub (placeholder URL)
-                Toast.makeText(context, "Source code: 100% open source, auditable", Toast.LENGTH_SHORT).show()
+                try {
+                    context.startActivity(
+                        Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse("https://github.com/ShreyanshGupta205/CallRakshak")
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        context,
+                        "https://github.com/ShreyanshGupta205/CallRakshak",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         )
     }
@@ -176,6 +187,7 @@ private fun PrivacyDashboardContent(
     modifier: Modifier = Modifier,
     storageStats: StorageStats,
     networkStats: NetworkStats,
+    auditResult: SecurityAuditResult? = null,
     onViewAllData: () -> Unit,
     onDeleteAllLogs: () -> Unit,
     onDeleteEverything: () -> Unit,
@@ -213,7 +225,7 @@ private fun PrivacyDashboardContent(
         Spacer(modifier = Modifier.height(16.dp))
 
         // Current Session Card
-        CurrentSessionCard()
+        CurrentSessionCard(auditResult = auditResult)
 
         Spacer(modifier = Modifier.height(24.dp))
 
@@ -467,7 +479,10 @@ private fun NetworkActivityCard(networkStats: NetworkStats) {
 }
 
 @Composable
-private fun CurrentSessionCard() {
+private fun CurrentSessionCard(auditResult: SecurityAuditResult? = null) {
+    val totalQueueFrames = (auditResult?.localAudioQueueSize ?: 0) + (auditResult?.remoteAudioQueueSize ?: 0)
+    val utterancesInRam = auditResult?.bufferedTranscriptCount ?: 0
+    val noAudioOnDisk = auditResult?.complianceReport?.noAudioFilesFound ?: true
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp)
@@ -491,8 +506,9 @@ private fun CurrentSessionCard() {
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            DataRow("Audio in memory", "0 KB (cleared between calls)")
-            DataRow("Transcript buffer", "0 KB (cleared between calls)")
+            DataRow("Audio frames in RAM", "$totalQueueFrames active (max 150/stream)")
+            DataRow("Transcripts in RAM", "$utterancesInRam utterances (0 saved to disk)")
+            DataRow("Audio files on disk", if (noAudioOnDisk) "0 files (verified)" else "Check storage")
         }
     }
 }

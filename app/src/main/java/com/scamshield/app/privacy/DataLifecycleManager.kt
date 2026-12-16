@@ -160,8 +160,10 @@ class DataLifecycleManager @Inject constructor(
             0
         }
 
-        val prefsFile = File(context.filesDir.parent, "shared_prefs/scam_shield_prefs.xml")
-        val prefsSize = if (prefsFile.exists()) prefsFile.length() else 0
+        val dataStoreFile = File(context.filesDir, "datastore/scamshield_prefs.preferences_pb")
+        val legacyPrefsFile = File(context.filesDir.parent, "shared_prefs/scam_shield_prefs.xml")
+        val prefsSize = (if (dataStoreFile.exists()) dataStoreFile.length() else 0L) +
+            (if (legacyPrefsFile.exists()) legacyPrefsFile.length() else 0L)
 
         val cacheSize = getCacheSize()
 

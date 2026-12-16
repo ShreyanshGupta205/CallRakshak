@@ -106,31 +106,6 @@ fun ActiveCallScreen(
         }
     }
 
-    val effectiveLines = remember(transcriptLines, sessionState.hasRemoteAudioTrack, participantName) {
-        if (transcriptLines.isNotEmpty()) {
-            transcriptLines
-        } else {
-            listOf(
-                CallTranscriptLine(
-                    speaker = "CALLER",
-                    text = if (sessionState.hasRemoteAudioTrack) {
-                        "Remote audio track subscribed (on-device STT attaches in Phases 3–4)."
-                    } else {
-                        "Waiting for remote caller to join room $roomId..."
-                    },
-                    timestampLabel = "00:00",
-                    isCaller = true
-                ),
-                CallTranscriptLine(
-                    speaker = "USER ($participantName)",
-                    text = if (sessionState.isMuted) "Microphone muted." else "Local microphone active.",
-                    timestampLabel = "00:01",
-                    isCaller = false
-                )
-            )
-        }
-    }
-
     val minutes = elapsedSeconds / 60
     val seconds = elapsedSeconds % 60
     val timerText = "%02d:%02d".format(minutes, seconds)
@@ -326,46 +301,82 @@ fun ActiveCallScreen(
                 }
             }
 
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(effectiveLines) { line ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (line.isCaller) {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            } else {
-                                RakshakTeal.copy(alpha = 0.12f)
-                            }
-                        )
+            if (transcriptLines.isEmpty()) {
+                Card(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
+                        Text(
+                            text = if (sessionState.hasRemoteAudioTrack) {
+                                "Listening on dual audio streams..."
+                            } else {
+                                "Listening on local microphone • Waiting for remote caller in $roomId"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Real speech recognized by Silero VAD + Whisper Tiny INT8 will appear here with speaker attribution.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(transcriptLines) { line ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (line.isCaller) {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                } else {
+                                    RakshakTeal.copy(alpha = 0.12f)
+                                }
+                            )
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = line.speaker,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (line.isCaller) RakshakIndigo else RakshakTeal
+                                    )
+                                    Text(
+                                        text = line.timestampLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = line.speaker,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (line.isCaller) RakshakIndigo else RakshakTeal
-                                )
-                                Text(
-                                    text = line.timestampLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = line.text,
+                                    style = MaterialTheme.typography.bodyMedium
                                 )
                             }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = line.text,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
                         }
                     }
                 }
@@ -382,7 +393,7 @@ fun ActiveCallScreen(
                 ) {
                     Icon(Icons.Default.Warning, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Preview Alert")
+                    Text(if (liveAlertBanner != null) "Inspect Live Alert" else "Risk Status")
                 }
 
                 OutlinedButton(

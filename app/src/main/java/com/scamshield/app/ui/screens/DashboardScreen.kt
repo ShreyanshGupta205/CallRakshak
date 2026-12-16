@@ -23,20 +23,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 
+import com.scamshield.app.model.ThreatLevel
+
 /**
- * CallRakshak Home Dashboard screen.
- * Preserves high-contrast protection status cards and links to Start Call,
- * Demo Mode, Scam Alert preview, Detection History, Privacy Centre, and Settings.
+ * CallRakshak Home Dashboard screen backed by real protection state & Room DB metrics.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
+    isProtectionEnabled: Boolean = true,
+    detectionCount: Int = 0,
+    latestThreatLevel: ThreatLevel? = null,
     onNavigateToStartCall: () -> Unit = {},
     onNavigateToDemoMode: () -> Unit = {},
     onNavigateToScamAlert: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
     onNavigateToHistory: () -> Unit = {},
-    onNavigateToPrivacy: () -> Unit = {}
+    onNavigateToPrivacy: () -> Unit = {},
+    onNavigateToDiagnostics: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
     var showHowItWorksDialog by remember { mutableStateOf(false) }
@@ -86,7 +90,10 @@ fun DashboardScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Protection Status Card
-            ProtectionStatusCard()
+            ProtectionStatusCard(
+                isProtectionEnabled = isProtectionEnabled,
+                detectionCount = detectionCount
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -148,7 +155,7 @@ fun DashboardScreen(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Default.Warning,
                     title = "Scam Alert",
-                    subtitle = "Warning UI",
+                    subtitle = latestThreatLevel?.let { "Latest: ${it.displayName}" } ?: "No alerts yet",
                     onClick = onNavigateToScamAlert
                 )
             }
@@ -164,7 +171,7 @@ fun DashboardScreen(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Default.History,
                     title = "History",
-                    subtitle = "Detection logs",
+                    subtitle = if (detectionCount == 0) "No logs yet" else "$detectionCount logged",
                     onClick = onNavigateToHistory
                 )
 
@@ -185,10 +192,10 @@ fun DashboardScreen(
             ) {
                 NavigationCard(
                     modifier = Modifier.weight(1f),
-                    icon = Icons.Default.Settings,
-                    title = "Settings",
-                    subtitle = "Customize",
-                    onClick = onNavigateToSettings
+                    icon = Icons.Default.GraphicEq,
+                    title = "Audio Streams",
+                    subtitle = "Live PCM & VAD",
+                    onClick = onNavigateToDiagnostics
                 )
 
                 NavigationCard(
@@ -214,12 +221,15 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun ProtectionStatusCard() {
+private fun ProtectionStatusCard(
+    isProtectionEnabled: Boolean = true,
+    detectionCount: Int = 0
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color(0xFF00796B)
+            containerColor = if (isProtectionEnabled) Color(0xFF00796B) else Color(0xFFB7410E)
         )
     ) {
         Column(
@@ -238,7 +248,7 @@ private fun ProtectionStatusCard() {
             ) {
                 Icon(
                     imageVector = Icons.Default.Shield,
-                    contentDescription = "Protected",
+                    contentDescription = if (isProtectionEnabled) "Protected" else "Paused",
                     modifier = Modifier.size(60.dp),
                     tint = Color.White
                 )
@@ -247,14 +257,19 @@ private fun ProtectionStatusCard() {
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = "PROTECTED",
+                text = if (isProtectionEnabled) "PROTECTED" else "PROTECTION PAUSED",
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = Color.White,
+                textAlign = TextAlign.Center
             )
 
             Text(
-                text = "On-device protection active",
+                text = when {
+                    !isProtectionEnabled -> "Enable protection in Settings to monitor live calls"
+                    detectionCount > 0 -> "On-device AI active • $detectionCount alert(s) logged"
+                    else -> "On-device protection active"
+                },
                 fontSize = 16.sp,
                 color = Color.White.copy(alpha = 0.9f),
                 textAlign = TextAlign.Center,

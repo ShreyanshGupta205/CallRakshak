@@ -24,20 +24,19 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.scamshield.app.audio.SpeakerIdentity
-import com.scamshield.app.calling.CallConnectionState
 import com.scamshield.app.calling.CallSessionState
+import com.scamshield.app.data.preferences.SensitivityLevel
+import com.scamshield.app.data.preferences.UserPreferencesData
 import com.scamshield.app.data.preferences.UserPreferencesRepository
 import com.scamshield.app.model.ThreatLevel
 import com.scamshield.app.permission.PermissionManager
+import com.scamshield.app.privacy.StoredDataSummary
 import com.scamshield.app.service.CallMonitorService
 import com.scamshield.app.speech.SpeechEngineStatus
 import com.scamshield.app.ui.screens.ActiveCallScreen
 import com.scamshield.app.ui.screens.AudioDiagnosticsScreen
 import com.scamshield.app.ui.screens.CallTranscriptLine
 import com.scamshield.app.ui.screens.DashboardScreen
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import com.scamshield.app.ui.screens.DemoModeScreen
 import com.scamshield.app.ui.screens.DetectionDetailScreen
 import com.scamshield.app.ui.screens.HistoryScreen
@@ -48,11 +47,18 @@ import com.scamshield.app.ui.screens.ScamAlertUiModel
 import com.scamshield.app.ui.screens.SettingsScreen
 import com.scamshield.app.ui.screens.StartCallParams
 import com.scamshield.app.ui.screens.StartCallScreen
+import com.scamshield.app.ui.screens.ViewAllDataScreen
 import com.scamshield.app.ui.theme.CallRakshakTheme
 import com.scamshield.app.ui.viewmodel.CallViewModel
+import com.scamshield.app.ui.viewmodel.DashboardViewModel
+import com.scamshield.app.ui.viewmodel.PrivacyViewModel
+import com.scamshield.app.ui.viewmodel.SettingsViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import javax.inject.Inject
 
 /**
@@ -115,11 +121,23 @@ fun ScamShieldApp(
 
     val startDestination = if (showOnboarding == true) Screen.Onboarding.route else Screen.Dashboard.route
     val callViewModel: CallViewModel = hiltViewModel()
+    val dashboardViewModel: DashboardViewModel = hiltViewModel()
+    val settingsViewModel: SettingsViewModel = hiltViewModel()
+    val privacyViewModel: PrivacyViewModel = hiltViewModel()
+
     val callSession by callViewModel.sessionState.collectAsState()
     val liveSegments by callViewModel.liveTranscripts.collectAsState()
     val speechStatus by callViewModel.speechStatus.collectAsState()
     val latestRisk by callViewModel.latestRiskAssessment.collectAsState()
     val liveAlert by callViewModel.activeAlert.collectAsState()
+
+    val prefs by settingsViewModel.preferences.collectAsState()
+    val engineReady by settingsViewModel.engineReady.collectAsState()
+    val engineMessage by settingsViewModel.engineCheckMessage.collectAsState()
+    val storedDetections by dashboardViewModel.detections.collectAsState()
+    val latestStoredAlert by dashboardViewModel.latestAlertUiModel.collectAsState()
+    val storedDataSummary by privacyViewModel.storedDataSummary.collectAsState()
+
     var lastCallParams by remember { mutableStateOf<StartCallParams?>(null) }
 
     val transcriptLines = remember(liveSegments) {
@@ -139,6 +157,12 @@ fun ScamShieldApp(
         startDestination = startDestination,
         permissionManager = permissionManager,
         userPreferencesRepository = userPreferencesRepository,
+        preferences = prefs,
+        engineReady = engineReady,
+        engineMessage = engineMessage,
+        detectionCount = storedDetections.size,
+        latestStoredAlert = latestStoredAlert,
+        storedDataSummary = storedDataSummary,
         callSessionState = callSession,
         transcriptLines = transcriptLines,
         speechStatus = speechStatus,
@@ -147,6 +171,11 @@ fun ScamShieldApp(
         onCompleteOnboarding = { onStartProtection() },
         onJoinCall = { params ->
             lastCallParams = params
+            settingsViewModel.setCallDefaults(
+                displayName = params.participantName,
+                liveKitUrl = params.serverUrl,
+                tokenServerUrl = params.tokenServerUrl
+            )
             callViewModel.joinCall(
                 serverUrl = params.serverUrl,
                 tokenServerUrl = params.tokenServerUrl,
@@ -172,7 +201,20 @@ fun ScamShieldApp(
         },
         onDismissAlert = { callViewModel.dismissAlert() },
         onMarkAlertSafe = { callViewModel.markCallSafe() },
-        onEndCall = { callViewModel.endCall() }
+        onEndCall = { callViewModel.endCall() },
+        onProtectionEnabledChange = { settingsViewModel.setProtectionEnabled(it) },
+        onSensitivityLevelChange = { settingsViewModel.setSensitivityLevel(it) },
+        onSoundAlertsChange = { settingsViewModel.setSoundOnAlert(it) },
+        onVibrationAlertsChange = { settingsViewModel.setVibrateOnAlert(it) },
+        onOverlayAlertsChange = { settingsViewModel.setShowOverlayAlerts(it) },
+        onHighContrastChange = { settingsViewModel.setHighContrastMode(it) },
+        onTwoPartyConsentChange = { settingsViewModel.setTwoPartyConsentBeep(it) },
+        onSaveCallDefaults = { name, lkUrl, tokUrl ->
+            settingsViewModel.setCallDefaults(name, lkUrl, tokUrl)
+        },
+        onVerifyEngine = { settingsViewModel.verifySpeechEngine() },
+        onRefreshStoredData = { privacyViewModel.loadStoredData() },
+        onDeleteStoredLog = { id -> privacyViewModel.deleteDetectionLog(id) }
     )
 }
 
@@ -184,6 +226,12 @@ fun CallRakshakNavHost(
     startDestination: String = Screen.Dashboard.route,
     permissionManager: PermissionManager? = null,
     userPreferencesRepository: UserPreferencesRepository? = null,
+    preferences: UserPreferencesData = UserPreferencesData(),
+    engineReady: Boolean = true,
+    engineMessage: String = "sherpa-onnx Whisper Tiny INT8 + Silero VAD v4 (on-device)",
+    detectionCount: Int = 0,
+    latestStoredAlert: ScamAlertUiModel? = null,
+    storedDataSummary: StoredDataSummary? = null,
     callSessionState: CallSessionState? = null,
     transcriptLines: List<CallTranscriptLine> = emptyList(),
     speechStatus: SpeechEngineStatus = SpeechEngineStatus(),
@@ -196,21 +244,23 @@ fun CallRakshakNavHost(
     onRetryConnect: () -> Unit = {},
     onDismissAlert: () -> Unit = {},
     onMarkAlertSafe: () -> Unit = {},
-    onEndCall: () -> Unit = {}
+    onEndCall: () -> Unit = {},
+    onProtectionEnabledChange: (Boolean) -> Unit = {},
+    onSensitivityLevelChange: (SensitivityLevel) -> Unit = {},
+    onSoundAlertsChange: (Boolean) -> Unit = {},
+    onVibrationAlertsChange: (Boolean) -> Unit = {},
+    onOverlayAlertsChange: (Boolean) -> Unit = {},
+    onHighContrastChange: (Boolean) -> Unit = {},
+    onTwoPartyConsentChange: (Boolean) -> Unit = {},
+    onSaveCallDefaults: (String, String, String) -> Unit = { _, _, _ -> },
+    onVerifyEngine: () -> Unit = {},
+    onRefreshStoredData: () -> Unit = {},
+    onDeleteStoredLog: (Long) -> Unit = {}
 ) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
-    var activeAlert by remember { mutableStateOf(ScamAlertUiModel()) }
-    var localPreviewSession by remember {
-        mutableStateOf(
-            CallSessionState(
-                roomName = "preview",
-                participantName = "User",
-                connectionState = CallConnectionState.CONNECTED,
-                statusDetail = "Connected"
-            )
-        )
-    }
+    var activeAlert by remember { mutableStateOf(ScamAlertUiModel.noActiveAlert()) }
+    var testFallbackSession by remember { mutableStateOf(CallSessionState()) }
 
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         NavHost(
@@ -237,6 +287,9 @@ fun CallRakshakNavHost(
 
             composable(Screen.Dashboard.route) {
                 DashboardScreen(
+                    isProtectionEnabled = preferences.isProtectionEnabled,
+                    detectionCount = detectionCount,
+                    latestThreatLevel = liveAlert?.riskLevel ?: latestStoredAlert?.riskLevel,
                     onNavigateToStartCall = {
                         navController.navigate(Screen.StartCall.route)
                     },
@@ -244,7 +297,7 @@ fun CallRakshakNavHost(
                         navController.navigate(Screen.DemoMode.route)
                     },
                     onNavigateToScamAlert = {
-                        activeAlert = ScamAlertUiModel()
+                        activeAlert = liveAlert ?: latestStoredAlert ?: ScamAlertUiModel.noActiveAlert()
                         navController.navigate(Screen.ScamAlert.route)
                     },
                     onNavigateToSettings = {
@@ -255,21 +308,25 @@ fun CallRakshakNavHost(
                     },
                     onNavigateToPrivacy = {
                         navController.navigate(Screen.Privacy.route)
+                    },
+                    onNavigateToDiagnostics = {
+                        navController.navigate(Screen.AudioDiagnostics.route)
                     }
                 )
             }
 
             composable(Screen.StartCall.route) {
                 StartCallScreen(
+                    initialParticipantName = preferences.displayName,
+                    initialServerUrl = preferences.liveKitServerUrl,
+                    initialTokenServerUrl = preferences.tokenServerUrl,
                     onNavigateBack = { navController.popBackStack() },
                     onStartCall = { params ->
-                        localPreviewSession = localPreviewSession.copy(
+                        testFallbackSession = testFallbackSession.copy(
                             roomName = params.roomId,
                             participantName = params.participantName,
                             isMuted = false,
-                            isSpeakerOn = false,
-                            connectionState = CallConnectionState.CONNECTED,
-                            statusDetail = "Connected to ${params.roomId}"
+                            isSpeakerOn = false
                         )
                         onJoinCall(params)
                         navController.navigate(
@@ -288,7 +345,19 @@ fun CallRakshakNavHost(
             ) { backStackEntry ->
                 val roomId = backStackEntry.arguments?.getString("roomId") ?: "rakshak-room"
                 val participantName = backStackEntry.arguments?.getString("participantName") ?: "User"
-                val effectiveSession = callSessionState ?: localPreviewSession
+                val effectiveSession = callSessionState ?: testFallbackSession
+
+                LaunchedEffect(liveAlert?.timestampMs, liveAlert?.riskLevel, preferences.showOverlayAlerts) {
+                    val triggered = liveAlert
+                    if (triggered != null &&
+                        preferences.showOverlayAlerts &&
+                        triggered.riskLevel >= ThreatLevel.HIGH &&
+                        navController.currentDestination?.route != Screen.ScamAlert.route
+                    ) {
+                        activeAlert = triggered
+                        navController.navigate(Screen.ScamAlert.route)
+                    }
+                }
 
                 ActiveCallScreen(
                     roomId = roomId,
@@ -302,8 +371,8 @@ fun CallRakshakNavHost(
                         if (onToggleMute != null) {
                             onToggleMute()
                         } else {
-                            localPreviewSession = localPreviewSession.copy(
-                                isMuted = !localPreviewSession.isMuted
+                            testFallbackSession = testFallbackSession.copy(
+                                isMuted = !testFallbackSession.isMuted
                             )
                         }
                     },
@@ -311,8 +380,8 @@ fun CallRakshakNavHost(
                         if (onToggleSpeaker != null) {
                             onToggleSpeaker()
                         } else {
-                            localPreviewSession = localPreviewSession.copy(
-                                isSpeakerOn = !localPreviewSession.isSpeakerOn
+                            testFallbackSession = testFallbackSession.copy(
+                                isSpeakerOn = !testFallbackSession.isSpeakerOn
                             )
                         }
                     },
@@ -325,7 +394,24 @@ fun CallRakshakNavHost(
                         navController.popBackStack(Screen.Dashboard.route, inclusive = false)
                     },
                     onInspectAlert = {
-                        activeAlert = liveAlert ?: ScamAlertUiModel(isDemoPreview = true)
+                        activeAlert = liveAlert ?: ScamAlertUiModel(
+                            riskLevel = currentThreatLevel,
+                            headline = if (currentThreatLevel == ThreatLevel.SAFE) {
+                                "NO ACTIVE SCAM ALERT"
+                            } else {
+                                "CALL RISK: ${currentThreatLevel.displayName.uppercase()}"
+                            },
+                            speakerLabel = "ROOM $roomId",
+                            scamCategory = if (currentThreatLevel == ThreatLevel.SAFE) {
+                                "Safe / Local Analysis Active"
+                            } else {
+                                "Suspicious Call Pattern"
+                            },
+                            reason = "Analyzed locally on Stream A & Stream B via sherpa-onnx + CallRakshakRiskEngine.",
+                            safeResponse = "Never share OTP, PIN, or screen access on phone calls.",
+                            recommendedAction = "Stay alert; CallRakshak monitors continuously.",
+                            isDemoPreview = false
+                        )
                         navController.navigate(Screen.ScamAlert.route)
                     }
                 )
@@ -361,6 +447,19 @@ fun CallRakshakNavHost(
 
             composable(Screen.Settings.route) {
                 SettingsScreen(
+                    preferences = preferences,
+                    engineReady = engineReady,
+                    engineMessage = engineMessage,
+                    speechStatus = speechStatus,
+                    onProtectionEnabledChange = onProtectionEnabledChange,
+                    onSensitivityLevelChange = onSensitivityLevelChange,
+                    onSoundAlertsChange = onSoundAlertsChange,
+                    onVibrationAlertsChange = onVibrationAlertsChange,
+                    onOverlayAlertsChange = onOverlayAlertsChange,
+                    onHighContrastChange = onHighContrastChange,
+                    onTwoPartyConsentChange = onTwoPartyConsentChange,
+                    onSaveCallDefaults = onSaveCallDefaults,
+                    onVerifyEngine = onVerifyEngine,
                     onNavigateBack = { navController.popBackStack() }
                 )
             }
@@ -389,7 +488,19 @@ fun CallRakshakNavHost(
 
             composable(Screen.Privacy.route) {
                 PrivacyDashboardScreen(
-                    onNavigateBack = { navController.popBackStack() }
+                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateToViewAllData = {
+                        onRefreshStoredData()
+                        navController.navigate(Screen.ViewAllData.route)
+                    }
+                )
+            }
+
+            composable(Screen.ViewAllData.route) {
+                ViewAllDataScreen(
+                    dataSummary = storedDataSummary,
+                    onBack = { navController.popBackStack() },
+                    onDeleteLog = onDeleteStoredLog
                 )
             }
 
@@ -418,6 +529,7 @@ sealed class Screen(val route: String) {
     data object Settings : Screen("settings")
     data object History : Screen("history")
     data object Privacy : Screen("privacy")
+    data object ViewAllData : Screen("view_all_data")
     data object AudioDiagnostics : Screen("audio_diagnostics")
     data object DetectionDetail : Screen("detection/{id}") {
         fun createRoute(id: Long) = "detection/$id"

@@ -101,7 +101,7 @@ fun DemoModeScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Simulated Local Rule Sandbox: Runs on-device PatternMatcher on text below. Live dual-stream audio & Hinglish detection arrive in Phases 2–6.",
+                        text = "Interactive Local Engine Sandbox: runs the real HinglishNormalizer + 12-category CallRakshakRiskEngine on text below. Live calls use two-way WebRTC audio + offline Whisper ASR.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )

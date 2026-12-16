@@ -37,7 +37,7 @@ class CallViewModel @Inject constructor(
         e2eePassphrase: String? = null
     ) {
         viewModelScope.launch {
-            protectionCoordinator.startMonitoring()
+            protectionCoordinator.startMonitoring(roomName = roomName)
             speechCoordinator.start()
             callManager.joinCall(
                 serverUrl = serverUrl,

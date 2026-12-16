@@ -37,6 +37,8 @@ class RealTimeProtectionCoordinator @Inject constructor(
     private var monitorJob: Job? = null
     private var lastAlertCategory: CallRakshakScamCategory? = null
     private var markedSafeForCurrentCall = false
+    private var activeRoomLabel: String = "Live Call"
+    private var callStartedAtMs: Long = 0L
 
     private val _latestAssessment = MutableStateFlow<CallRakshakRiskAssessment?>(null)
     val latestAssessment: StateFlow<CallRakshakRiskAssessment?> = _latestAssessment.asStateFlow()
@@ -47,11 +49,13 @@ class RealTimeProtectionCoordinator @Inject constructor(
     private val _lastMeasuredLatencyMs = MutableStateFlow<Long?>(null)
     val lastMeasuredLatencyMs: StateFlow<Long?> = _lastMeasuredLatencyMs.asStateFlow()
 
-    fun startMonitoring() {
+    fun startMonitoring(roomName: String = "Live Call") {
         if (monitorJob?.isActive == true) return
         riskEngine.reset()
         lastAlertCategory = null
         markedSafeForCurrentCall = false
+        activeRoomLabel = roomName.trim().ifBlank { "Live Call" }
+        callStartedAtMs = System.currentTimeMillis()
         _latestAssessment.value = null
         _activeAlert.value = null
         _lastMeasuredLatencyMs.value = null
@@ -64,6 +68,11 @@ class RealTimeProtectionCoordinator @Inject constructor(
     }
 
     suspend fun processSegment(segment: LiveTranscriptSegment) {
+        val prefs = runCatching { userPreferencesRepository.userPreferences.first() }.getOrNull()
+        if (prefs?.isProtectionEnabled == false) {
+            return
+        }
+
         val assessment = if (segment.isPartial) {
             riskEngine.evaluateSingleTurnStateless(
                 text = segment.text,
@@ -79,7 +88,11 @@ class RealTimeProtectionCoordinator @Inject constructor(
         }
 
         _latestAssessment.value = assessment
-        if (!assessment.shouldAlert || markedSafeForCurrentCall) return
+        val multiplier = prefs?.sensitivityLevel?.thresholdMultiplier ?: 1.0f
+        val effectiveScore = (assessment.score / multiplier).coerceIn(0f, 1f)
+        val shouldTrigger = assessment.shouldAlert ||
+            (multiplier < 1.0f && effectiveScore >= 0.45f && assessment.primaryCategory != null)
+        if (!shouldTrigger || markedSafeForCurrentCall) return
 
         val latencyMs = (System.currentTimeMillis() - segment.audioTimestampMs).coerceAtLeast(0L)
         _lastMeasuredLatencyMs.value = latencyMs
@@ -156,10 +169,15 @@ class RealTimeProtectionCoordinator @Inject constructor(
             CallRakshakScamCategory.THREATS_INTIMIDATION -> ScamType.IRS_TAX
             else -> ScamType.UNKNOWN
         }
+        val durationSec = if (callStartedAtMs > 0L) {
+            ((System.currentTimeMillis() - callStartedAtMs) / 1000L).toInt().coerceAtLeast(1)
+        } else {
+            0
+        }
         runCatching {
             detectionDao.insert(
                 DetectionEntity(
-                    phoneNumber = "Live Call (${assessment.sourceSpeaker.label})",
+                    phoneNumber = "$activeRoomLabel (${assessment.sourceSpeaker.label})",
                     timestamp = assessment.assessedTimestampMs,
                     threatLevel = assessment.threatLevel.name,
                     scamType = mappedType.name,
@@ -167,7 +185,7 @@ class RealTimeProtectionCoordinator @Inject constructor(
                     transcript = "", // Never store raw call transcript permanently
                     llmAnalysis = assessment.reason,
                     detectedPatterns = assessment.evidenceSignals.joinToString("|||"),
-                    callDurationSeconds = 0,
+                    callDurationSeconds = durationSec,
                     wasBlocked = false
                 )
             )

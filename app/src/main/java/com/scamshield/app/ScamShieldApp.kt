@@ -5,7 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
 import android.util.Log
-import com.scamshield.app.ml.GemmaModelManager
+import com.scamshield.app.speech.OfflineSpeechBackend
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,36 +21,31 @@ import javax.inject.Inject
 class ScamShieldApp : Application() {
 
     @Inject
-    lateinit var gemmaModelManager: GemmaModelManager
+    lateinit var speechBackend: OfflineSpeechBackend
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannels()
-        extractModelInBackground()
+        warmUpSpeechEngine()
     }
 
     /**
-     * Extract bundled Gemma model in background on first launch.
-     * This ensures the model is ready when the user makes their first call.
+     * Pre-warm bundled sherpa-onnx Whisper Tiny INT8 & Silero VAD engine in background
+     * so live protected calls start with near-zero ASR initialization latency.
      */
-    private fun extractModelInBackground() {
+    private fun warmUpSpeechEngine() {
         applicationScope.launch {
             try {
-                if (!gemmaModelManager.isModelReady()) {
-                    Log.i(TAG, "Starting background model extraction...")
-                    val success = gemmaModelManager.extractModelIfNeeded()
-                    if (success) {
-                        Log.i(TAG, "Model extraction completed - AI detection ready!")
-                    } else {
-                        Log.w(TAG, "Model not bundled or extraction failed - using keyword detection")
-                    }
+                val initResult = speechBackend.initialize()
+                if (initResult.isSuccess) {
+                    Log.i(TAG, "Offline sherpa-onnx Whisper Tiny INT8 engine initialized and ready")
                 } else {
-                    Log.i(TAG, "Model already extracted and ready")
+                    Log.e(TAG, "Failed to initialize offline speech engine: ${initResult.exceptionOrNull()?.message}")
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Error during model extraction", e)
+                Log.e(TAG, "Error pre-warming speech engine", e)
             }
         }
     }

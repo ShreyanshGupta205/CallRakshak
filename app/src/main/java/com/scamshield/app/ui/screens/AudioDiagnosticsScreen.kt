@@ -18,8 +18,6 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,11 +42,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.scamshield.app.audio.StreamMetrics
 import com.scamshield.app.ui.theme.RakshakIndigo
 import com.scamshield.app.ui.theme.RakshakTeal
+import com.scamshield.app.ui.theme.SafeGreen
 import com.scamshield.app.ui.viewmodel.AudioDiagnosticsViewModel
 
 /**
- * Diagnostic screen inspecting Stream A (local mic) and Stream B (remote caller)
- * PCM pipelines independently.
+ * Live diagnostic screen inspecting real Stream A (local mic), Stream B (remote WebRTC),
+ * and on-device sherpa-onnx speech recognition metrics.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,6 +56,7 @@ fun AudioDiagnosticsScreen(
     viewModel: AudioDiagnosticsViewModel = hiltViewModel()
 ) {
     val diag by viewModel.diagnostics.collectAsState()
+    val speechStatus by viewModel.speechStatus.collectAsState()
 
     Scaffold(
         topBar = {
@@ -95,15 +95,36 @@ fun AudioDiagnosticsScreen(
                 metrics = diag.remoteStream
             )
 
-            Button(
-                onClick = { viewModel.injectSyntheticTestPulse() },
+            Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = RakshakIndigo)
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                )
             ) {
-                Icon(Icons.Default.GraphicEq, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Inject Synthetic Dual-Stream Test Frame")
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.GraphicEq, contentDescription = null, tint = SafeGreen)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "ON-DEVICE SPEECH & VAD ENGINE",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = SafeGreen
+                        )
+                    }
+                    DiagnosticRow("Model", speechStatus.activeModelName)
+                    DiagnosticRow("Status", if (speechStatus.isInitialized) "READY" else "IDLE")
+                    DiagnosticRow("USER Utterances", speechStatus.userUtteranceCount.toString())
+                    DiagnosticRow("CALLER Utterances", speechStatus.callerUtteranceCount.toString())
+                    DiagnosticRow("Last ASR Latency", "${speechStatus.lastInferenceLatencyMs} ms")
+                    speechStatus.errorMessage?.let { err ->
+                        DiagnosticRow("Error", err)
+                    }
+                }
             }
 
             OutlinedButton(
