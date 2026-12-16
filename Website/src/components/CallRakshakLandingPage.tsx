@@ -743,12 +743,6 @@ export function CallRakshakLandingPage() {
             >
               Download Now <Download aria-hidden="true" />
             </a>
-            <p className="daytake-download-meta">
-              v1.0.0 APK · 324.66 MB (bundled Whisper Tiny INT8) · Android 8.0–16 ·{" "}
-              <a href={RELEASES_URL} target="_blank" rel="noopener noreferrer">
-                Release notes &amp; install guide
-              </a>
-            </p>
             <div className="daytake-counter">
               <span className="daytake-counter-icon">
                 <ShieldAlert aria-hidden="true" />
@@ -1144,6 +1138,33 @@ export function CallRakshakLandingPage() {
           not claim two-way cellular audio recording or live cellular AI transcription. Real-time
           on-device VoIP scam warnings apply to CallRakshak LiveKit VoIP calls.
         </small>
+        <div className="daytake-release-strip" aria-label="Android APK Release Details">
+          <div className="daytake-release-specs">
+            <span className="daytake-release-badge">v1.0.0 APK</span>
+            <span className="daytake-release-dot" aria-hidden="true">·</span>
+            <span>324.66 MB (bundled Whisper Tiny INT8)</span>
+            <span className="daytake-release-dot" aria-hidden="true">·</span>
+            <span>Android 8.0–16</span>
+          </div>
+          <div className="daytake-release-links">
+            <a
+              href={RELEASES_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="daytake-release-link"
+            >
+              Release notes &amp; install guide <ArrowUpRight aria-hidden="true" />
+            </a>
+            <a
+              href={DOWNLOAD_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="daytake-release-download"
+            >
+              <Download aria-hidden="true" /> Download APK
+            </a>
+          </div>
+        </div>
       </footer>
 
       {selected && (

@@ -453,20 +453,82 @@ body { background: var(--page); overflow-x: clip; color: var(--ink); }
   contain-intrinsic-size: 1px 640px;
 }
 
-.daytake-download-meta {
-  margin: 12px 0 0;
-  font-size: .78rem;
-  line-height: 1.5;
+.daytake-release-strip {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 18px;
+  padding: 13px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: .75rem;
   color: var(--muted);
-  max-width: 44ch;
 }
 
-.daytake-download-meta a {
-  color: var(--accent);
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.daytake-release-specs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
 }
+
+.daytake-release-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--page));
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line));
+  color: var(--accent);
+  font-size: .7rem;
+  font-weight: 800;
+  letter-spacing: .02em;
+}
+
+.daytake-release-dot { opacity: .55; }
+
+.daytake-release-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.daytake-release-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink);
+  font-weight: 700;
+  transition: color .18s ease;
+}
+
+.daytake-release-link svg,
+.daytake-release-download svg {
+  width: 14px;
+  height: 14px;
+}
+
+.daytake-release-link:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+
+.daytake-release-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 750;
+  font-size: .73rem;
+  transition: filter .18s ease;
+}
+
+.daytake-release-download:hover { filter: brightness(1.06); }
 
 .daytake-sandbox {
   padding-block: 42px 64px;
