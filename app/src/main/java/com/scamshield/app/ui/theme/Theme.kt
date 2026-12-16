@@ -8,103 +8,108 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-/**
- * Light color scheme - High contrast for readability.
- */
+enum class ThemePreference(val label: String) {
+    SYSTEM("System Default"),
+    LIGHT("Light"),
+    DARK("Dark")
+}
+
 private val LightColorScheme = lightColorScheme(
-    primary = RakshakIndigo,
+    primary = RakshakBlue,
     onPrimary = White,
-    primaryContainer = Color(0xFFD6E6F5),
-    onPrimaryContainer = RakshakIndigo,
+    primaryContainer = RakshakBlueSoft,
+    onPrimaryContainer = RakshakNavy,
 
     secondary = RakshakTeal,
     onSecondary = White,
-    secondaryContainer = Color(0xFFD0ECE8),
-    onSecondaryContainer = RakshakTeal,
+    secondaryContainer = EmeraldTrustContainer,
+    onSecondaryContainer = SafeGreenDark,
 
-    tertiary = WarningOrange,
+    tertiary = AmberWarning,
     onTertiary = White,
-    tertiaryContainer = WarningYellow,
-    onTertiaryContainer = Black,
+    tertiaryContainer = AmberWarningContainer,
+    onTertiaryContainer = Color(0xFF78350F),
 
-    error = DangerRed,
+    error = CrimsonAlert,
     onError = White,
-    errorContainer = DangerRedLight,
+    errorContainer = CrimsonAlertContainer,
     onErrorContainer = DangerRedDark,
 
     background = BackgroundLight,
     onBackground = TextPrimaryLight,
     surface = SurfaceLight,
     onSurface = TextPrimaryLight,
-    surfaceVariant = LightGray,
+    surfaceVariant = SurfaceVariantLight,
     onSurfaceVariant = TextSecondaryLight,
 
-    outline = MediumGray,
-    outlineVariant = LightGray
+    outline = OutlineLight,
+    outlineVariant = SurfaceVariantLight
 )
 
-/**
- * Dark color scheme - High contrast maintained.
- */
 private val DarkColorScheme = darkColorScheme(
-    primary = RakshakTealLight,
-    onPrimary = Black,
-    primaryContainer = RakshakIndigo,
+    primary = RakshakBlueDarkAccent,
+    onPrimary = RakshakNavy,
+    primaryContainer = RakshakNavyLight,
     onPrimaryContainer = White,
 
-    secondary = RakshakIndigoLight,
-    onSecondary = White,
-    secondaryContainer = RakshakTeal.copy(alpha = 0.35f),
-    onSecondaryContainer = White,
+    secondary = EmeraldTrustDark,
+    onSecondary = BackgroundDark,
+    secondaryContainer = EmeraldTrustDarkContainer,
+    onSecondaryContainer = EmeraldTrustDark,
 
-    tertiary = WarningYellow,
-    onTertiary = Black,
-    tertiaryContainer = WarningOrange,
-    onTertiaryContainer = White,
+    tertiary = AmberWarningDark,
+    onTertiary = BackgroundDark,
+    tertiaryContainer = AmberWarningDarkContainer,
+    onTertiaryContainer = AmberWarningDark,
 
-    error = DangerRedLight,
-    onError = Black,
-    errorContainer = DangerRedDark,
-    onErrorContainer = DangerRedLight,
+    error = CrimsonAlertDark,
+    onError = BackgroundDark,
+    errorContainer = CrimsonAlertDarkContainer,
+    onErrorContainer = CrimsonAlertDark,
 
     background = BackgroundDark,
     onBackground = TextPrimaryDark,
     surface = SurfaceDark,
     onSurface = TextPrimaryDark,
-    surfaceVariant = DarkGray,
+    surfaceVariant = SurfaceVariantDark,
     onSurfaceVariant = TextSecondaryDark,
 
-    outline = MediumGray,
-    outlineVariant = DarkGray
+    outline = OutlineDark,
+    outlineVariant = SurfaceVariantDark
 )
 
 /**
- * CallRakshak theme.
- * Prioritizes accessibility and clear visual hierarchy during active calls.
+ * CallRakshak Material 3 theme supporting System/Light/Dark modes, clean Truecaller-inspired
+ * palette, modern typography, and shared shape tokens.
  */
 @Composable
 fun CallRakshakTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    themePreference: ThemePreference = ThemePreference.SYSTEM,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val resolvedDark = when (themePreference) {
+        ThemePreference.SYSTEM -> darkTheme
+        ThemePreference.LIGHT -> false
+        ThemePreference.DARK -> true
+    }
+    val colorScheme = if (resolvedDark) DarkColorScheme else LightColorScheme
 
     val view = LocalView.current
     if (!view.isInEditMode && view.context is Activity) {
         SideEffect {
             val window = (view.context as Activity).window
-            window.statusBarColor = colorScheme.background.toArgb()
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !resolvedDark
         }
     }
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = ScamShieldTypography,
+        typography = CallRakshakTypography,
+        shapes = CallRakshakShapes,
         content = content
     )
 }
