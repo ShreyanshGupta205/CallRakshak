@@ -27,6 +27,7 @@ import com.scamshield.app.audio.SpeakerIdentity
 import com.scamshield.app.calling.CallConnectionState
 import com.scamshield.app.calling.CallSessionState
 import com.scamshield.app.data.preferences.UserPreferencesRepository
+import com.scamshield.app.model.ThreatLevel
 import com.scamshield.app.permission.PermissionManager
 import com.scamshield.app.service.CallMonitorService
 import com.scamshield.app.speech.SpeechEngineStatus
@@ -117,6 +118,8 @@ fun ScamShieldApp(
     val callSession by callViewModel.sessionState.collectAsState()
     val liveSegments by callViewModel.liveTranscripts.collectAsState()
     val speechStatus by callViewModel.speechStatus.collectAsState()
+    val latestRisk by callViewModel.latestRiskAssessment.collectAsState()
+    val liveAlert by callViewModel.activeAlert.collectAsState()
     var lastCallParams by remember { mutableStateOf<StartCallParams?>(null) }
 
     val transcriptLines = remember(liveSegments) {
@@ -139,6 +142,8 @@ fun ScamShieldApp(
         callSessionState = callSession,
         transcriptLines = transcriptLines,
         speechStatus = speechStatus,
+        currentThreatLevel = latestRisk?.threatLevel ?: ThreatLevel.SAFE,
+        liveAlert = liveAlert,
         onCompleteOnboarding = { onStartProtection() },
         onJoinCall = { params ->
             lastCallParams = params
@@ -165,6 +170,8 @@ fun ScamShieldApp(
                 )
             }
         },
+        onDismissAlert = { callViewModel.dismissAlert() },
+        onMarkAlertSafe = { callViewModel.markCallSafe() },
         onEndCall = { callViewModel.endCall() }
     )
 }
@@ -180,11 +187,15 @@ fun CallRakshakNavHost(
     callSessionState: CallSessionState? = null,
     transcriptLines: List<CallTranscriptLine> = emptyList(),
     speechStatus: SpeechEngineStatus = SpeechEngineStatus(),
+    currentThreatLevel: ThreatLevel = ThreatLevel.SAFE,
+    liveAlert: ScamAlertUiModel? = null,
     onCompleteOnboarding: () -> Unit = {},
     onJoinCall: (StartCallParams) -> Unit = {},
     onToggleMute: (() -> Unit)? = null,
     onToggleSpeaker: (() -> Unit)? = null,
     onRetryConnect: () -> Unit = {},
+    onDismissAlert: () -> Unit = {},
+    onMarkAlertSafe: () -> Unit = {},
     onEndCall: () -> Unit = {}
 ) {
     val navController = rememberNavController()
@@ -285,6 +296,8 @@ fun CallRakshakNavHost(
                     sessionState = effectiveSession,
                     transcriptLines = transcriptLines,
                     speechStatus = speechStatus,
+                    currentThreatLevel = currentThreatLevel,
+                    liveAlertBanner = liveAlert,
                     onToggleMute = {
                         if (onToggleMute != null) {
                             onToggleMute()
@@ -312,7 +325,7 @@ fun CallRakshakNavHost(
                         navController.popBackStack(Screen.Dashboard.route, inclusive = false)
                     },
                     onInspectAlert = {
-                        activeAlert = ScamAlertUiModel(isDemoPreview = true)
+                        activeAlert = liveAlert ?: ScamAlertUiModel(isDemoPreview = true)
                         navController.navigate(Screen.ScamAlert.route)
                     }
                 )
@@ -320,15 +333,17 @@ fun CallRakshakNavHost(
 
             composable(Screen.ScamAlert.route) {
                 ScamAlertScreen(
-                    alert = activeAlert,
+                    alert = liveAlert ?: activeAlert,
                     onEndCall = {
                         onEndCall()
                         navController.popBackStack(Screen.Dashboard.route, inclusive = false)
                     },
                     onMarkSafe = {
+                        onMarkAlertSafe()
                         navController.popBackStack()
                     },
                     onDismiss = {
+                        onDismissAlert()
                         navController.popBackStack()
                     }
                 )

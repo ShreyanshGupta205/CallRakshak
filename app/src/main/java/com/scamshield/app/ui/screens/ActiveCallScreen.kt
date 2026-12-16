@@ -87,6 +87,7 @@ fun ActiveCallScreen(
     transcriptLines: List<CallTranscriptLine> = emptyList(),
     speechStatus: SpeechEngineStatus = SpeechEngineStatus(),
     currentThreatLevel: ThreatLevel = ThreatLevel.SAFE,
+    liveAlertBanner: ScamAlertUiModel? = null,
     onToggleMute: () -> Unit = {},
     onToggleSpeaker: () -> Unit = {},
     onRetryConnect: () -> Unit = {},
@@ -291,6 +292,38 @@ fun ActiveCallScreen(
                     color = DangerRed,
                     fontWeight = FontWeight.Medium
                 )
+            }
+
+            liveAlertBanner?.let { banner ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = DangerRed),
+                    onClick = onInspectAlert
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = "LIVE ALERT: ${banner.headline}",
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Black
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = banner.reason,
+                            color = Color.White,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        banner.detectionLatencyMs?.let { ms ->
+                            Text(
+                                text = "Measured latency: ${ms} ms • Tap for full warning",
+                                color = Color.White.copy(alpha = 0.9f),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
 
             LazyColumn(

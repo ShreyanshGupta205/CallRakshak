@@ -61,6 +61,7 @@ data class ScamAlertUiModel(
         "False urgency"
     ),
     val timestampMs: Long = System.currentTimeMillis(),
+    val detectionLatencyMs: Long? = null,
     val isDemoPreview: Boolean = true
 )
 
@@ -215,7 +216,11 @@ fun ScamAlertScreen(
                     color = Color(0xFF424242)
                 )
                 Text(
-                    text = "Detected at $timeStr • Analyzed 100% on-device",
+                    text = buildString {
+                        append("Detected at $timeStr")
+                        alert.detectionLatencyMs?.let { append(" • Latency ${it} ms") }
+                        append(" • Analyzed 100% on-device")
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF616161)
                 )

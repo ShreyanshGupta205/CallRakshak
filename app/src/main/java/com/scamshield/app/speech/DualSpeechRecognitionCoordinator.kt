@@ -48,6 +48,9 @@ class DualSpeechRecognitionCoordinator @Inject constructor(
     private val _finalUtterances = MutableSharedFlow<LiveTranscriptSegment>(extraBufferCapacity = 32)
     val finalUtterances: SharedFlow<LiveTranscriptSegment> = _finalUtterances.asSharedFlow()
 
+    private val _allSegments = MutableSharedFlow<LiveTranscriptSegment>(extraBufferCapacity = 64)
+    val allSegments: SharedFlow<LiveTranscriptSegment> = _allSegments.asSharedFlow()
+
     private var localJob: Job? = null
     private var remoteJob: Job? = null
     private var localVad: VadSegmenter? = null
@@ -199,6 +202,7 @@ class DualSpeechRecognitionCoordinator @Inject constructor(
             )
 
             updateTranscriptList(segment)
+            _allSegments.emit(segment)
 
             if (!isPartial) {
                 val convSpeaker = if (speaker == SpeakerIdentity.LOCAL_USER) Speaker.USER else Speaker.CALLER
