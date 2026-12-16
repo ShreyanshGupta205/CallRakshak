@@ -52,9 +52,10 @@ Detailed module & privacy boundary breakdown: [docs/ARCHITECTURE.md](docs/ARCHIT
   - Lockscreen incoming screen (`USE_FULL_SCREEN_INTENT`, `setShowWhenLocked`, `setTurnScreenOn`) and `CallStyle` notification actions.
   - Real `ContactsContract.PhoneLookup` caller name & photo resolution.
   - Ongoing controls: **Mute/Unmute**, **Speaker / Earpiece / Bluetooth / Wired Headset** routing (Android 14+ `CallEndpoint` + Android 8–13 `CallAudioState`), **Hold / Resume**, **DTMF keypad** (`playDtmfTone`/`stopDtmfTone`), **Call Waiting** (`Hold & Answer` / `Decline`), **Add Call**, **Swap**, and **Merge/Conference**.
-- **Local Contacts & Call History:**
-  - Single-contact `ACTION_PICK` fallback (works without granting full address book read) + searchable phonebook when `READ_CONTACTS` is granted, with **Call via SIM**, **Open in Dial Pad**, and **Invite to CallRakshak VoIP**.
-  - Lazy-permission `CallLog.Calls` reader with Incoming / Outgoing / Missed / Rejected filters and 1-tap return call. No SMS permissions (`READ_SMS`/`RECEIVE_SMS`/`SEND_SMS`) are requested.
+- **Local Contacts, Call History & Offline Message Scanner (`ui/screens/`):**
+  - Single-contact `ACTION_PICK` fallback (works without granting full address book read) + searchable phonebook when `READ_CONTACTS` is granted, with **Call via SIM**, **Open in Dial Pad**, **Message (`smsto:`)**, and **Invite to CallRakshak VoIP**.
+  - Lazy-permission `CallLog.Calls` reader with All / Missed / Incoming / Outgoing / Spam & Blocked filters, Call Details dialog, and 1-tap return call.
+  - **Offline SMS & Phishing Link Scanner (`MessagesHubScreen` + `SmsScamAnalyzer`):** Supports pasted text and Android **Share → Scan with CallRakshak** (`ACTION_SEND text/plain`), inspects URLs locally (`Malformed`, `IP-Address`, `Shortened Link`, `Suspicious Phishing / APK Pattern`, `Unverified External Link`), stores privacy-preserving scan metadata in Room v2 (`MessageScanEntity`, zero raw SMS text saved), and honestly discloses **No SMS Inbox Access** without requesting `READ_SMS`/`RECEIVE_SMS`/`SEND_SMS`.
 
 ### 2. LiveKit Protected VoIP & Offline Scam Guard
 - **Two-Way LiveKit Calling (`io.livekit:livekit-android:2.32.0`):** Room creation/joining, local Python token service (`server/token_server.py` with dynamic LAN WebSocket resolution), optional E2EE, mute/unmute, speaker routing, reconnect handling.
@@ -95,11 +96,12 @@ Detailed module & privacy boundary breakdown: [docs/ARCHITECTURE.md](docs/ARCHIT
 ## Testing Summary & Known Limitations
 
 See [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md) for full metrics:
-- **Android Automated Suite:** **42/42** JVM & Robolectric Compose UI tests passed across 18 suites; **1/1** instrumented test passed on `emulator-5554`.
+- **Android Automated Suite:** **60/60** JVM & Robolectric Compose UI tests passed across **23 suites**; **1/1** instrumented test passed on `emulator-5554`.
 - **Python Token Server:** **3/3** unit tests passed.
-- **Live Emulator Verification:** Verified `ROLE_DIALER`, cold/warm `ACTION_DIAL` `tel:` intents, simulated GSM incoming Accept/Decline, outgoing `TelecomManager.placeCall` (`CONNECTING -> DIALING -> ACTIVE`), Mute, Hold/Resume, DTMF keypad, real `CallLog.Calls` display, and two-emulator LiveKit VoIP (`Stream A` + `Stream B`).
+- **UI/UX Redesign & Device Checks:** Implemented Material 3 Expressive 5-section navigation (`Home`, `Calls`, `Contacts`, `Messages`, `Protection`) + global Dial Pad FAB, Light/Dark/System theme persistence, Offline Message Scanner (`ACTION_SEND`), real-telemetry Protection Dashboard, redesigned Dialer & In-Call screens, and verified cold launch of `MainActivity`, `ACTION_DIAL`, and `ACTION_SEND` on both `emulator-5554` and Vivo V2225 (`Android 15`, `gsm.sim.state = LOADED,ABSENT`, `0` crashes).
+- **Live Emulator Verification:** Verified `ROLE_DIALER`, cold/warm `ACTION_DIAL` `tel:` intents, cold `ACTION_SEND` Share-to-CallRakshak, simulated GSM incoming Accept/Decline, outgoing `TelecomManager.placeCall` (`CONNECTING -> DIALING -> ACTIVE`), Mute, Hold/Resume, DTMF keypad, real `CallLog.Calls` display, and two-emulator LiveKit VoIP (`Stream A` + `Stream B`).
 - **Known Limitations (Honest Scope):**
-  1. **Physical Hardware Verification Pending:** Real carrier SIM audio across two physical phones, dual-SIM hardware cards, Bluetooth HFP headset switching, and hardware battery/thermal profiling have not yet been executed on physical phones in this environment.
+  1. **Physical Hardware Verification Pending:** Real carrier SIM audio across two physical phones, user acceptance of the `ROLE_DIALER` prompt on Vivo V2225, dual-SIM hardware cards, and physical Bluetooth HFP headset switching require interactive hands-on testing on physical phones.
   2. **Cellular Conversation AI Boundary:** Live AI transcription stays disabled on carrier SIM calls due to Android platform `CAPTURE_AUDIO_OUTPUT` restrictions.
   3. **Release Lint Offline Cache:** Offline R8 `assembleRelease` & `bundleRelease` require `-x lintVital*` when `com.android.tools.lint:lint-gradle:31.12.3` is not in the local offline cache.
 

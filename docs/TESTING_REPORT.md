@@ -3,15 +3,21 @@
 ## 1. Automated Verification Executed
 
 ### Android JVM & Robolectric Suite (`testDebugUnitTest --rerun-tasks`)
-- **Total Tests:** **42 passed, 0 failed, 0 skipped** across **18 test suites**:
-  - **Telecom Default Phone & Dialer Suites (`17` tests):**
+- **Total Tests:** **60 passed, 0 failed, 0 skipped** across **23 test suites**:
+  - **Telecom Default Phone & Dialer Suites (`18` tests):**
     - `DialIntentParserTest` (4/4): `ACTION_DIAL` + `tel:` URI decoding, empty `ACTION_DIAL`, unrelated action rejection, DTMF/prefix sanitization.
-    - `DefaultDialerRoleUiTest` (2/2): `DialerScreen` `tel:` pre-fill/role controls + `SettingsScreen` Default Phone App section.
-    - `TelecomCallModelsTest` (3/3): Android Telecom state mappings, restricted/payphone presentation labels, contact/unsaved display titles.
+    - `DefaultDialerRoleUiTest` (3/3): `DialerScreen` `tel:` pre-fill/role controls, lockscreen full-screen intent banner + live contact match, and `SettingsScreen` Default Phone App section.
+    - `TelecomCallModelsTest` (3/3): Android Telecom state mappings (including `SELECT_PHONE_ACCOUNT`), restricted/payphone presentation labels, contact/unsaved display titles.
     - `TelecomInCallScreenUiTest` (2/2): Incoming call Accept/Decline + Active cellular disclosure & End Call.
     - `TelecomOngoingControlsUiTest` (1/1): Mute, Hold/Resume, Bluetooth/Speaker endpoint chooser dialog, DTMF keypad, Call Waiting `Hold & Answer`, and Swap.
     - `TelecomDialerFeaturesTest` (3/3): Emergency number detection/handoff (`112`/`911`/`100`), `CallLogMapper` types & durations, `CallHistoryEntry` titles.
-    - `DialerContactsHistoryUiTest` (2/2): Numeric keypad dial + `TelecomManager` placement callback; Contacts & Call History navigation and call triggers.
+    - `DialerContactsHistoryUiTest` (2/2): Numeric keypad dial + `TelecomManager` placement callback; 5-tab Contacts & Calls navigation and call triggers.
+  - **UI Redesign, Offline Messages & Telemetry Suites (`17` tests):**
+    - `DesignSystemComponentsUiTest` (1/1): Shared CallRakshak Material 3 component library verification.
+    - `HomeAndCallsRedesignUiTest` (4/4): Live Home search + dial quick action, 5-tab BottomNav + Dial Pad FAB, `matchLocalRiskForNumber`, Call filter chips & details dialog.
+    - `MessagesScannerTest` (7/7): Offline fake KYC/parcel/Devanagari SMS detection, IP/shortener/phishing URL checks, protective statement safe pass, `ShareMessageIntentParser`, Share-to-CallRakshak flow, and metadata-only Room history delete.
+    - `ProtectionDashboardTest` (2/2): `buildProtectionTelemetry` Room aggregation + `ProtectionHubScreen` real metrics & alert detail click.
+    - `SettingsAndOnboardingUiTest` (3/3): Theme switcher (`ThemePreference.DARK`), lockscreen call alert button, full Dark Mode 5-tab integration test, and Onboarding walkthrough.
   - **AI, Audio, Speech, Privacy & Regression Suites (`25` tests):**
     - `DualAudioPipelineTest` (3/3), `LiveKitTokenClientTest` (2/2), `DualSpeechRecognitionCoordinatorTest` (2/2), `HinglishNormalizerTest` (3/3), `CallRakshakRiskEngineTest` (4/4), `RealTimeProtectionCoordinatorTest` (2/2), `PrivacySecurityAuditorTest` (2/2), `BenchmarkDatasetTest` (1/1), `CallRakshakUiTest` (2/2), `CallRakshakCoreRegressionTest` (3/3), `ExampleUnitTest` (1/1).
 
@@ -35,6 +41,8 @@
 | Ongoing Controls (Mute, Hold/Resume, DTMF keypad) | `emulator-5554` (API 36) | Verified | Verified live `onMuteStateChanged(true)`, `HOLDING`, `ACTIVE`, DTMF digit `'5'`, `End Call` |
 | Contacts & `CallLog` Call History | `emulator-5554` (API 36) | Verified | Live `ContactsContract` row (`+919876543210`) & 5 live `CallLog.Calls` entries (Incoming/Outgoing/Rejected) |
 | Two-emulator LiveKit VoIP (`Stream A` & `Stream B`) | `emulator-5554` + `emulator-5556` | Verified | Both connected with unique identities; both `AudioDiagnosticsScreen` streams active at `16000 Hz` mono (`0` stale dropped) |
+| Offline `ACTION_SEND` Share-to-CallRakshak | `emulator-5554` (API 36) & Vivo V2225 (API 35) | Verified | Cold-launched to `MessagesHubScreen` with pre-filled text, URL check & `No SMS Inbox Access` banner (`0` crashes) |
+| Physical Device APK Install & Cold Launch | Vivo V2225 (`10BD3G0R900008H`, SIM `LOADED,ABSENT`) | Verified | `MainActivity`, `ACTION_DIAL`, and `ACTION_SEND` launched cleanly (`0` crashes; `ROLE_DIALER` chooser ready) |
 
 ---
 

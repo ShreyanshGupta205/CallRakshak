@@ -11,6 +11,7 @@ import android.content.Intent
 import com.scamshield.app.speech.SpeechEngineStatus
 import com.scamshield.app.telecom.DefaultDialerRoleManager
 import com.scamshield.app.telecom.DefaultDialerRoleState
+import com.scamshield.app.ui.theme.ThemePreference
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -91,6 +92,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setHighContrastMode(enabled: Boolean) {
         viewModelScope.launch { userPreferencesRepository.setHighContrastMode(enabled) }
+    }
+
+    fun setThemePreference(theme: ThemePreference) {
+        viewModelScope.launch { userPreferencesRepository.setThemePreference(theme) }
     }
 
     fun setTwoPartyConsentBeep(enabled: Boolean) {

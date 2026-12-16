@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.scamshield.app.ui.theme.ThemePreference
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -35,6 +36,7 @@ data class UserPreferencesData(
     val hasAcceptedPrivacyPromise: Boolean = false,
     val fontSize: FontSize = FontSize.LARGE,
     val highContrastMode: Boolean = true,
+    val themePreference: ThemePreference = ThemePreference.SYSTEM,
     // Two-party consent: Play beep tone every 30 seconds during calls
     // Required in: CA, CT, FL, IL, MD, MA, MI, MT, NH, PA, WA
     val twoPartyConsentBeep: Boolean = false,
@@ -114,6 +116,7 @@ class UserPreferencesRepository @Inject constructor(
         val HAS_ACCEPTED_PRIVACY_PROMISE = booleanPreferencesKey("has_accepted_privacy_promise")
         val FONT_SIZE = stringPreferencesKey("font_size")
         val HIGH_CONTRAST_MODE = booleanPreferencesKey("high_contrast_mode")
+        val THEME_PREFERENCE = stringPreferencesKey("theme_preference")
         val TWO_PARTY_CONSENT_BEEP = booleanPreferencesKey("two_party_consent_beep")
         val DISPLAY_NAME = stringPreferencesKey("display_name")
         val LIVEKIT_SERVER_URL = stringPreferencesKey("livekit_server_url")
@@ -139,6 +142,9 @@ class UserPreferencesRepository @Inject constructor(
                 FontSize.valueOf(it)
             } ?: FontSize.LARGE,
             highContrastMode = prefs[PrefsKeys.HIGH_CONTRAST_MODE] ?: true,
+            themePreference = prefs[PrefsKeys.THEME_PREFERENCE]?.let { raw ->
+                runCatching { ThemePreference.valueOf(raw) }.getOrNull()
+            } ?: ThemePreference.SYSTEM,
             twoPartyConsentBeep = prefs[PrefsKeys.TWO_PARTY_CONSENT_BEEP] ?: false,
             displayName = prefs[PrefsKeys.DISPLAY_NAME]?.takeIf { it.isNotBlank() } ?: "User",
             liveKitServerUrl = prefs[PrefsKeys.LIVEKIT_SERVER_URL]?.takeIf { it.isNotBlank() } ?: "ws://10.0.2.2:7880",
@@ -191,6 +197,12 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setHighContrastMode(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[PrefsKeys.HIGH_CONTRAST_MODE] = enabled
+        }
+    }
+
+    suspend fun setThemePreference(theme: ThemePreference) {
+        dataStore.edit { prefs ->
+            prefs[PrefsKeys.THEME_PREFERENCE] = theme.name
         }
     }
 

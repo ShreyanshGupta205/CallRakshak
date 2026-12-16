@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -89,6 +90,7 @@ import com.scamshield.app.ui.screens.StartCallParams
 import com.scamshield.app.ui.screens.StartCallScreen
 import com.scamshield.app.ui.screens.ViewAllDataScreen
 import com.scamshield.app.ui.theme.CallRakshakTheme
+import com.scamshield.app.ui.theme.ThemePreference
 import com.scamshield.app.ui.viewmodel.CallViewModel
 import com.scamshield.app.ui.viewmodel.DashboardViewModel
 import com.scamshield.app.ui.viewmodel.MessagesViewModel
@@ -130,15 +132,13 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
 
         setContent {
-            CallRakshakTheme {
-                ScamShieldApp(
-                    permissionManager = permissionManager,
-                    userPreferencesRepository = userPreferencesRepository,
-                    latestDialIntentEvent = latestDialIntentEvent,
-                    latestSharedTextEvent = latestSharedTextEvent,
-                    onStartProtection = { startProtectionService() }
-                )
-            }
+            ScamShieldApp(
+                permissionManager = permissionManager,
+                userPreferencesRepository = userPreferencesRepository,
+                latestDialIntentEvent = latestDialIntentEvent,
+                latestSharedTextEvent = latestSharedTextEvent,
+                onStartProtection = { startProtectionService() }
+            )
         }
     }
 
@@ -265,7 +265,14 @@ fun ScamShieldApp(
         }
     }
 
-    CallRakshakNavHost(
+    val resolvedDarkTheme = when (prefs.themePreference) {
+        ThemePreference.DARK -> true
+        ThemePreference.LIGHT -> false
+        ThemePreference.SYSTEM -> isSystemInDarkTheme()
+    }
+
+    CallRakshakTheme(darkTheme = resolvedDarkTheme) {
+        CallRakshakNavHost(
         startDestination = initialDestination,
         permissionManager = permissionManager,
         userPreferencesRepository = userPreferencesRepository,
@@ -319,6 +326,7 @@ fun ScamShieldApp(
         onEndCall = { callViewModel.endCall() },
         onProtectionEnabledChange = { settingsViewModel.setProtectionEnabled(it) },
         onSensitivityLevelChange = { settingsViewModel.setSensitivityLevel(it) },
+        onThemePreferenceChange = { settingsViewModel.setThemePreference(it) },
         onSoundAlertsChange = { settingsViewModel.setSoundOnAlert(it) },
         onVibrationAlertsChange = { settingsViewModel.setVibrateOnAlert(it) },
         onOverlayAlertsChange = { settingsViewModel.setShowOverlayAlerts(it) },
@@ -370,6 +378,7 @@ fun ScamShieldApp(
         onRefreshStoredData = { privacyViewModel.loadStoredData() },
         onDeleteStoredLog = { id -> privacyViewModel.deleteDetectionLog(id) }
     )
+    }
 }
 
 /**
@@ -404,6 +413,7 @@ fun CallRakshakNavHost(
     onEndCall: () -> Unit = {},
     onProtectionEnabledChange: (Boolean) -> Unit = {},
     onSensitivityLevelChange: (SensitivityLevel) -> Unit = {},
+    onThemePreferenceChange: (ThemePreference) -> Unit = {},
     onSoundAlertsChange: (Boolean) -> Unit = {},
     onVibrationAlertsChange: (Boolean) -> Unit = {},
     onOverlayAlertsChange: (Boolean) -> Unit = {},
@@ -569,6 +579,10 @@ fun CallRakshakNavHost(
                 if (permissionManager != null && userPreferencesRepository != null) {
                     OnboardingScreen(
                         permissionManager = permissionManager,
+                        defaultDialerRoleState = defaultDialerRoleState,
+                        onRequestDefaultDialerIntent = onRequestDefaultDialerIntent,
+                        onDefaultDialerRoleResult = onDefaultDialerRoleResult,
+                        onOpenDefaultAppsSettings = onOpenDefaultAppsSettings,
                         onComplete = {
                             scope.launch {
                                 userPreferencesRepository.setOnboardingCompleted(true)
@@ -783,6 +797,7 @@ fun CallRakshakNavHost(
                     speechStatus = speechStatus,
                     onProtectionEnabledChange = onProtectionEnabledChange,
                     onSensitivityLevelChange = onSensitivityLevelChange,
+                    onThemePreferenceChange = onThemePreferenceChange,
                     onSoundAlertsChange = onSoundAlertsChange,
                     onVibrationAlertsChange = onVibrationAlertsChange,
                     onOverlayAlertsChange = onOverlayAlertsChange,
@@ -794,6 +809,8 @@ fun CallRakshakNavHost(
                     onRequestDefaultDialerIntent = onRequestDefaultDialerIntent,
                     onDefaultDialerRoleResult = onDefaultDialerRoleResult,
                     onOpenDefaultAppsSettings = onOpenDefaultAppsSettings,
+                    onOpenFullScreenIntentSettings = onOpenFullScreenIntentSettings,
+                    onOpenPrivacyCentre = { navController.navigate(Screen.Privacy.route) },
                     onNavigateBack = { navController.popBackStack() }
                 )
             }

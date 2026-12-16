@@ -29,6 +29,9 @@ import com.scamshield.app.data.preferences.SensitivityLevel
 import com.scamshield.app.data.preferences.UserPreferencesData
 import com.scamshield.app.speech.SpeechEngineStatus
 import com.scamshield.app.telecom.DefaultDialerRoleState
+import com.scamshield.app.ui.theme.RakshakRadius
+import com.scamshield.app.ui.theme.RakshakSpacing
+import com.scamshield.app.ui.theme.ThemePreference
 
 /**
  * Real Settings screen persisted via UserPreferencesRepository & live sherpa-onnx engine status.
@@ -42,6 +45,7 @@ fun SettingsScreen(
     speechStatus: SpeechEngineStatus = SpeechEngineStatus(),
     onProtectionEnabledChange: (Boolean) -> Unit = {},
     onSensitivityLevelChange: (SensitivityLevel) -> Unit = {},
+    onThemePreferenceChange: (ThemePreference) -> Unit = {},
     onSoundAlertsChange: (Boolean) -> Unit = {},
     onVibrationAlertsChange: (Boolean) -> Unit = {},
     onOverlayAlertsChange: (Boolean) -> Unit = {},
@@ -53,6 +57,8 @@ fun SettingsScreen(
     onRequestDefaultDialerIntent: () -> Intent? = { null },
     onDefaultDialerRoleResult: (Boolean) -> Unit = {},
     onOpenDefaultAppsSettings: () -> Intent? = { null },
+    onOpenFullScreenIntentSettings: () -> Intent? = { null },
+    onOpenPrivacyCentre: () -> Unit = {},
     onNavigateBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -333,6 +339,59 @@ fun SettingsScreen(
                     ) {
                         Text("Open System Default Apps Settings")
                     }
+
+                    if (defaultDialerRoleState.isDefaultDialer && !defaultDialerRoleState.canUseFullScreenIntent) {
+                        OutlinedButton(
+                            onClick = {
+                                onOpenFullScreenIntentSettings()?.let { fsi ->
+                                    runCatching { context.startActivity(fsi) }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Enable Lockscreen Call Alerts")
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            val appInfo = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.fromParts("package", context.packageName, null)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            runCatching { context.startActivity(appInfo) }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Manage System App Permissions")
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            SettingsSection(title = "Appearance & Theme") {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(RakshakSpacing.xs)
+                ) {
+                    Text(
+                        text = "Choose how CallRakshak looks across all screens",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(RakshakSpacing.xs)
+                    ) {
+                        ThemePreference.entries.forEach { option ->
+                            FilterChip(
+                                selected = preferences.themePreference == option,
+                                onClick = { onThemePreferenceChange(option) },
+                                label = { Text(option.label) }
+                            )
+                        }
+                    }
                 }
             }
 
@@ -417,8 +476,9 @@ fun SettingsScreen(
 
                 SettingsItem(
                     icon = Icons.Default.Lock,
-                    title = "Privacy Architecture",
-                    subtitle = "On-device Whisper ASR & risk scoring • No cloud AI APIs"
+                    title = "Privacy Architecture & Data",
+                    subtitle = "On-device Whisper ASR & risk scoring • Open Privacy Centre",
+                    onClick = onOpenPrivacyCentre
                 )
             }
 
