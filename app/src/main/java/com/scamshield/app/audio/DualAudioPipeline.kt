@@ -1,5 +1,6 @@
 package com.scamshield.app.audio
 
+import android.util.Log
 import io.livekit.android.audio.AudioProcessorInterface
 import io.livekit.android.audio.AudioProcessorOptions
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -98,6 +99,9 @@ class DualAudioPipeline @Inject constructor() {
 
         private var sequence: Long = 0L
         private var lastMetricsEmitMs: Long = 0L
+        private var lastDiagLogMs: Long = 0L
+        @Volatile
+        private var observedHighFloatScale: Boolean = false
 
         override fun isEnabled(): Boolean = true
 
@@ -106,25 +110,53 @@ class DualAudioPipeline @Inject constructor() {
         override fun initializeAudioProcessing(sampleRateHz: Int, numChannels: Int) {
             this.sampleRateHz = sampleRateHz.coerceAtLeast(8_000)
             this.numChannels = numChannels.coerceAtLeast(1)
+            this.observedHighFloatScale = false
+            runCatching { Log.i(TAG, "[$speaker] initializeAudioProcessing rate=${this.sampleRateHz}Hz ch=${this.numChannels}") }
             emitMetricsNow(0f, System.currentTimeMillis(), StreamProcessingStatus.IDLE)
         }
 
         override fun resetAudioProcessing(newRate: Int) {
             this.sampleRateHz = newRate.coerceAtLeast(8_000)
+            runCatching { Log.i(TAG, "[$speaker] resetAudioProcessing rate=${this.sampleRateHz}Hz") }
         }
 
         override fun processAudio(numBands: Int, numFrames: Int, buffer: ByteBuffer) {
+            val remainingBytes = buffer.remaining()
+            if (!observedHighFloatScale && numFrames > 0 && numChannels > 0 && remainingBytes >= numFrames * numChannels * 4) {
+                val ro = buffer.asReadOnlyBuffer().order(ByteOrder.LITTLE_ENDIAN)
+                val checkCount = minOf(numFrames * numChannels, remainingBytes / 4)
+                for (i in 0 until checkCount) {
+                    val v = ro.float
+                    if (v.isFinite() && kotlin.math.abs(v) > 2.0f) {
+                        observedHighFloatScale = true
+                        break
+                    }
+                }
+            }
+
             val samples16k = PcmResampler.toMono16k(
                 buffer = buffer,
                 numFrames = numFrames,
                 numChannels = numChannels,
-                inputSampleRateHz = sampleRateHz
+                inputSampleRateHz = sampleRateHz,
+                numBands = numBands,
+                treatSmallFloatAsNormalized = !observedHighFloatScale
             )
             if (samples16k.isEmpty()) return
 
             val now = System.currentTimeMillis()
             val rms = PcmResampler.calculateNormalizedRms(samples16k)
             val seq = ++sequence
+            if (seq <= 2L || now - lastDiagLogMs >= 5_000L) {
+                lastDiagLogMs = now
+                runCatching {
+                    Log.i(
+                        TAG,
+                        "[$speaker] seq=$seq bands=$numBands frames=$numFrames bytes=$remainingBytes " +
+                            "rate=${sampleRateHz}Hz ch=$numChannels out16k=${samples16k.size} rms=%.4f s16Float=$observedHighFloatScale".format(rms)
+                    )
+                }
+            }
             val frame = AudioFrame(
                 speaker = speaker,
                 samples16k = samples16k,
@@ -151,6 +183,8 @@ class DualAudioPipeline @Inject constructor() {
         fun resetState() {
             sequence = 0L
             lastMetricsEmitMs = 0L
+            lastDiagLogMs = 0L
+            observedHighFloatScale = false
         }
 
         private fun emitMetricsNow(rms: Float, timestampMs: Long, status: StreamProcessingStatus) {
@@ -170,6 +204,7 @@ class DualAudioPipeline @Inject constructor() {
         }
 
         companion object {
+            private const val TAG = "DualAudioPipeline"
             private const val METRICS_EMIT_INTERVAL_MS = 100L
         }
     }

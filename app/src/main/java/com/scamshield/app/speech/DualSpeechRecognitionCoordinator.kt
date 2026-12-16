@@ -208,12 +208,14 @@ class DualSpeechRecognitionCoordinator @Inject constructor(
             val result = speechBackend.transcribe(samples)
             if (result.isFailure) {
                 val msg = result.exceptionOrNull()?.message ?: "ASR decode failed"
+                Log.e(TAG, "[$speaker] transcribe error: $msg")
                 _status.update { it.copy(errorMessage = msg) }
                 return
             }
 
             val decoded = result.getOrThrow()
             if (decoded.text.isBlank()) return
+            Log.i(TAG, "[$speaker] partial=$isPartial (${decoded.inferenceLatencyMs}ms): ${decoded.text}")
 
             val now = System.currentTimeMillis()
             val segment = LiveTranscriptSegment(

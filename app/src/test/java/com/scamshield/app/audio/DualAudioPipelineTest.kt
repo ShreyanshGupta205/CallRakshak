@@ -78,4 +78,50 @@ class DualAudioPipelineTest {
         assertEquals(0, pipeline.localQueue.size())
         assertEquals(0, pipeline.remoteQueue.size())
     }
+
+    @Test
+    fun pcmResampler_handlesWebRtcSplitBandFloat32At32kHzAnd48kHzWithoutDoubleDecimation() {
+        // 32kHz WebRTC split-band: 2 bands x 160 frames/band x 1 channel x 4 bytes/float
+        val bands32k = 2
+        val framesPerBand = 160
+        val buf32k = ByteBuffer.allocate(bands32k * framesPerBand * 4).order(ByteOrder.LITTLE_ENDIAN)
+        for (b in 0 until bands32k) {
+            for (i in 0 until framesPerBand) {
+                buf32k.putFloat(if (b == 0) 0.25f else 0.0f) // normalized [-1, 1]
+            }
+        }
+        buf32k.flip()
+
+        val out16kFrom32k = PcmResampler.toMono16k(
+            buffer = buf32k,
+            numFrames = framesPerBand,
+            numChannels = 1,
+            inputSampleRateHz = 32_000,
+            numBands = bands32k,
+            treatSmallFloatAsNormalized = true
+        )
+        assertEquals(160, out16kFrom32k.size)
+        assertTrue(out16kFrom32k.all { it in 8100..8300 }) // 0.25 * 32767 ≈ 8191
+
+        // 48kHz WebRTC split-band with S16-scaled floats: 3 bands x 160 frames
+        val bands48k = 3
+        val buf48k = ByteBuffer.allocate(bands48k * framesPerBand * 4).order(ByteOrder.LITTLE_ENDIAN)
+        for (b in 0 until bands48k) {
+            for (i in 0 until framesPerBand) {
+                buf48k.putFloat(if (b == 0) 4000.0f else 0.0f)
+            }
+        }
+        buf48k.flip()
+
+        val out16kFrom48k = PcmResampler.toMono16k(
+            buffer = buf48k,
+            numFrames = framesPerBand,
+            numChannels = 1,
+            inputSampleRateHz = 48_000,
+            numBands = bands48k,
+            treatSmallFloatAsNormalized = false
+        )
+        assertEquals(160, out16kFrom48k.size)
+        assertTrue(out16kFrom48k.all { it.toInt() == 4000 })
+    }
 }

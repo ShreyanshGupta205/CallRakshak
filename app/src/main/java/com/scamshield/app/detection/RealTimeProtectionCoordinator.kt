@@ -1,5 +1,6 @@
 package com.scamshield.app.detection
 
+import android.util.Log
 import com.scamshield.app.data.local.DetectionDao
 import com.scamshield.app.data.local.DetectionEntity
 import com.scamshield.app.data.preferences.UserPreferencesRepository
@@ -94,6 +95,10 @@ class RealTimeProtectionCoordinator @Inject constructor(
         val effectiveScore = (assessment.score / multiplier).coerceIn(0f, 1f)
         val shouldTrigger = assessment.shouldAlert ||
             (multiplier < 1.0f && effectiveScore >= 0.45f && assessment.primaryCategory != null)
+        Log.i(
+            "RealTimeProtection",
+            "Eval [${segment.speaker}] partial=${segment.isPartial} score=${assessment.score} level=${assessment.threatLevel} trigger=$shouldTrigger"
+        )
         if (!shouldTrigger || markedSafeForCurrentCall) return
 
         val latencyMs = (System.currentTimeMillis() - segment.audioTimestampMs).coerceAtLeast(0L)
