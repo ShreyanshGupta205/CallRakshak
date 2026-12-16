@@ -310,6 +310,7 @@ fun ScamShieldApp(
         onRequestDefaultDialerIntent = { settingsViewModel.createRequestDefaultDialerIntent() },
         onDefaultDialerRoleResult = { granted -> settingsViewModel.onDefaultDialerRoleResult(granted) },
         onOpenDefaultAppsSettings = { settingsViewModel.createDefaultAppsSettingsIntent() },
+        onOpenFullScreenIntentSettings = { settingsViewModel.createFullScreenIntentSettingsIntent() },
         availableSimAccounts = availableAccounts,
         onFormatPhoneNumber = { num -> telecomPhoneViewModel.formatPhoneNumber(num) },
         onPlaceOutgoingCall = { num, account -> telecomPhoneViewModel.placeOutgoingCall(num, account) },
@@ -376,6 +377,7 @@ fun CallRakshakNavHost(
     onRequestDefaultDialerIntent: () -> Intent? = { null },
     onDefaultDialerRoleResult: (Boolean) -> Unit = {},
     onOpenDefaultAppsSettings: () -> Intent? = { null },
+    onOpenFullScreenIntentSettings: () -> Intent? = { null },
     availableSimAccounts: List<SimPhoneAccountOption> = emptyList(),
     onFormatPhoneNumber: (String) -> String = { it },
     onPlaceOutgoingCall: (String, SimPhoneAccountOption?) -> OutgoingCallResult = { _, _ ->
@@ -540,6 +542,9 @@ fun CallRakshakNavHost(
                     onNavigateToSettings = {
                         navController.navigate(Screen.Settings.route)
                     },
+                    onRequestDefaultDialerIntent = onRequestDefaultDialerIntent,
+                    onDefaultDialerRoleResult = onDefaultDialerRoleResult,
+                    onOpenDefaultAppsSettings = onOpenDefaultAppsSettings,
                     onCallNumber = { number ->
                         when (val result = onPlaceOutgoingCall(number, availableSimAccounts.firstOrNull())) {
                             is OutgoingCallResult.Placed -> Unit
@@ -722,11 +727,13 @@ fun CallRakshakNavHost(
                     openedFromDialIntent = openedFromDialIntent,
                     roleState = defaultDialerRoleState,
                     availableAccounts = availableSimAccounts,
+                    contacts = contacts,
                     onFormatNumber = onFormatPhoneNumber,
                     onPlaceCall = onPlaceOutgoingCall,
                     onRequestRoleIntent = onRequestDefaultDialerIntent,
                     onRoleResult = onDefaultDialerRoleResult,
                     onOpenDefaultAppsSettings = onOpenDefaultAppsSettings,
+                    onOpenFullScreenIntentSettings = onOpenFullScreenIntentSettings,
                     onOpenContacts = {
                         onRefreshContacts()
                         navController.navigate(Screen.Contacts.route)

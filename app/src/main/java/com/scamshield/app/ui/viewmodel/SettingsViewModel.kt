@@ -118,4 +118,7 @@ class SettingsViewModel @Inject constructor(
 
     fun createDefaultAppsSettingsIntent(): Intent =
         defaultDialerRoleManager.createDefaultAppsSettingsIntent()
+
+    fun createFullScreenIntentSettingsIntent(): Intent =
+        defaultDialerRoleManager.createFullScreenIntentSettingsIntent()
 }

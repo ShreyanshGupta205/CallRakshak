@@ -1,5 +1,6 @@
 package com.scamshield.app.telecom
 
+import android.app.NotificationManager
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
@@ -21,6 +22,7 @@ import javax.inject.Singleton
 data class DefaultDialerRoleState(
     val isRoleSupported: Boolean = false,
     val isDefaultDialer: Boolean = false,
+    val canUseFullScreenIntent: Boolean = true,
     val currentDefaultDialerPackage: String? = null,
     val statusMessage: String = "Checking default phone app status...",
     val lastResultNote: String? = null
@@ -98,9 +100,34 @@ class DefaultDialerRoleManager @Inject constructor(
         }
     }
 
+    /**
+     * Returns an Intent to manage Android 14+ USE_FULL_SCREEN_INTENT permission for lockscreen calls.
+     */
+    fun createFullScreenIntentSettingsIntent(): Intent {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val fsiIntent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                data = Uri.fromParts("package", context.packageName, null)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (fsiIntent.resolveActivity(context.packageManager) != null) {
+                return fsiIntent
+            }
+        }
+        return createDefaultAppsSettingsIntent()
+    }
+
+    private fun readFullScreenIntentAllowed(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return true
+        return runCatching {
+            val nm = context.getSystemService<NotificationManager>()
+            nm?.canUseFullScreenIntent() != false
+        }.getOrDefault(true)
+    }
+
     private fun readCurrentState(): DefaultDialerRoleState {
         val telecomManager = context.getSystemService<TelecomManager>()
         val currentDefaultPkg = runCatching { telecomManager?.defaultDialerPackage }.getOrNull()
+        val fsiAllowed = readFullScreenIntentAllowed()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val roleManager = context.getSystemService<RoleManager>()
@@ -111,12 +138,14 @@ class DefaultDialerRoleManager @Inject constructor(
 
             val status = when {
                 !available -> "Default Phone role unavailable on this device"
+                isDefault && !fsiAllowed -> "Default Phone active • Allow full-screen call alerts"
                 isDefault -> "CallRakshak is the active Default Phone app"
                 else -> "Not set as Default Phone app"
             }
             return DefaultDialerRoleState(
                 isRoleSupported = available,
                 isDefaultDialer = isDefault,
+                canUseFullScreenIntent = fsiAllowed,
                 currentDefaultDialerPackage = currentDefaultPkg,
                 statusMessage = status
             )
@@ -132,6 +161,7 @@ class DefaultDialerRoleManager @Inject constructor(
         return DefaultDialerRoleState(
             isRoleSupported = supported,
             isDefaultDialer = isDefault,
+            canUseFullScreenIntent = fsiAllowed,
             currentDefaultDialerPackage = currentDefaultPkg,
             statusMessage = status
         )

@@ -17,6 +17,7 @@ class TelecomCallModelsTest {
         assertEquals(TelecomCallState.HOLDING, TelecomCallMapper.mapState(Call.STATE_HOLDING))
         assertEquals(TelecomCallState.DIALING, TelecomCallMapper.mapState(Call.STATE_DIALING))
         assertEquals(TelecomCallState.CONNECTING, TelecomCallMapper.mapState(Call.STATE_CONNECTING))
+        assertEquals(TelecomCallState.SELECT_PHONE_ACCOUNT, TelecomCallMapper.mapState(Call.STATE_SELECT_PHONE_ACCOUNT))
         assertEquals(TelecomCallState.DISCONNECTED, TelecomCallMapper.mapState(Call.STATE_DISCONNECTED))
     }
 

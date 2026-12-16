@@ -6,8 +6,9 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,11 +32,12 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -67,14 +70,26 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.scamshield.app.telecom.DefaultDialerRoleState
+import com.scamshield.app.telecom.DeviceContact
 import com.scamshield.app.telecom.DialIntentParser
 import com.scamshield.app.telecom.OutgoingCallResult
 import com.scamshield.app.telecom.SimPhoneAccountOption
+import com.scamshield.app.ui.components.BannerTone
+import com.scamshield.app.ui.components.CallerAvatar
+import com.scamshield.app.ui.components.NumberKeypad
+import com.scamshield.app.ui.components.PermissionCard
+import com.scamshield.app.ui.components.WarningBanner
+import com.scamshield.app.ui.theme.EmeraldTrust
+import com.scamshield.app.ui.theme.EmeraldTrustContainer
+import com.scamshield.app.ui.theme.RakshakRadius
+import com.scamshield.app.ui.theme.RakshakSpacing
+import com.scamshield.app.ui.theme.TabularNumberStyle
 
 /**
- * Phase 22 Full Numeric Phone Dialer screen backed by Android TelecomManager.placeCall,
- * multi-SIM PhoneAccount selection, emergency-call platform handoff, Contact/Call-History
- * shortcuts, and Default Phone App role controls.
+ * Phase UI-3 / Phase 22 Numeric Phone Dialer screen styled with CallRakshak's
+ * Material 3 Expressive design system and backed by Android TelecomManager.placeCall,
+ * multi-SIM PhoneAccount selection, real contact lookup, emergency-call platform handoff,
+ * and Default Phone App role + Android 14+ full-screen call alert checks.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -83,6 +98,7 @@ fun DialerScreen(
     openedFromDialIntent: Boolean = false,
     roleState: DefaultDialerRoleState = DefaultDialerRoleState(),
     availableAccounts: List<SimPhoneAccountOption> = emptyList(),
+    contacts: List<DeviceContact> = emptyList(),
     onFormatNumber: (String) -> String = { it },
     onPlaceCall: (String, SimPhoneAccountOption?) -> OutgoingCallResult = { _, _ ->
         OutgoingCallResult.Failure("Telecom service unavailable in preview")
@@ -90,6 +106,7 @@ fun DialerScreen(
     onRequestRoleIntent: () -> Intent? = { null },
     onRoleResult: (Boolean) -> Unit = {},
     onOpenDefaultAppsSettings: () -> Intent? = { null },
+    onOpenFullScreenIntentSettings: () -> Intent? = { null },
     onOpenContacts: () -> Unit = {},
     onOpenCallHistory: () -> Unit = {},
     onNavigateToStartVoipCall: () -> Unit = {},
@@ -100,6 +117,19 @@ fun DialerScreen(
     var selectedAccountIndex by rememberSaveable { mutableIntStateOf(0) }
     var showRoleRationale by remember { mutableStateOf(false) }
     var statusFeedback by remember { mutableStateOf<String?>(null) }
+
+    val matchingContacts = remember(phoneNumber, contacts) {
+        val clean = phoneNumber.filter(Char::isDigit)
+        if (clean.length < 2 || contacts.isEmpty()) {
+            emptyList()
+        } else {
+            contacts.filter { contact ->
+                contact.allNumbers.any { num ->
+                    num.filter(Char::isDigit).contains(clean)
+                }
+            }.take(3)
+        }
+    }
 
     val roleLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -132,9 +162,9 @@ fun DialerScreen(
         }
     }
 
-    fun triggerPlaceCall() {
+    fun triggerPlaceCall(targetNumber: String = phoneNumber) {
         val selectedAccount = availableAccounts.getOrNull(selectedAccountIndex)
-        when (val result = onPlaceCall(phoneNumber, selectedAccount)) {
+        when (val result = onPlaceCall(targetNumber, selectedAccount)) {
             is OutgoingCallResult.Placed -> {
                 statusFeedback = "Placing call to ${onFormatNumber(result.number)}..."
             }
@@ -164,7 +194,7 @@ fun DialerScreen(
             text = {
                 Text(
                     "Setting CallRakshak as your Default Phone app routes system dial requests " +
-                        "and cellular calls through CallRakshak.\n\n" +
+                        "and cellular calls through CallRakshak's incoming and ongoing call screens.\n\n" +
                         "Privacy & Android Limitation: Being the default Phone app does NOT allow " +
                         "capturing cellular conversation audio. On-device live speech AI remains " +
                         "exclusive to CallRakshak VoIP calls."
@@ -227,26 +257,24 @@ fun DialerScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = RakshakSpacing.md, vertical = RakshakSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(RakshakSpacing.sm),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Default Phone App compact status card
-            Card(
+            // Default Phone App Status Card
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (roleState.isDefaultDialer) {
-                        Color(0xFFE8F5E9)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    }
-                )
+                shape = RoundedCornerShape(RakshakRadius.lg),
+                color = if (roleState.isDefaultDialer) {
+                    EmeraldTrustContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant
+                }
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = RakshakSpacing.sm, vertical = RakshakSpacing.xs),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -261,55 +289,78 @@ fun DialerScreen(
                                 Icons.Default.PhoneAndroid
                             },
                             contentDescription = null,
-                            tint = if (roleState.isDefaultDialer) Color(0xFF2E7D32) else MaterialTheme.colorScheme.primary,
+                            tint = if (roleState.isDefaultDialer) EmeraldTrust else MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(RakshakSpacing.xs))
                         Column {
                             Text(
                                 text = "Default Phone App Status",
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                color = if (roleState.isDefaultDialer) Color(0xFF166534) else MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = roleState.statusMessage,
-                                style = MaterialTheme.typography.bodySmall
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (roleState.isDefaultDialer) Color(0xFF166534) else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
 
                     if (!roleState.isDefaultDialer && roleState.isRoleSupported) {
                         TextButton(onClick = { showRoleRationale = true }) {
-                            Text("Set as Default Phone App", fontSize = 12.sp)
+                            Text("Set as Default Phone App", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
 
-            if (openedFromDialIntent) {
-                Text(
-                    text = "Pre-populated from external ACTION_DIAL / tel: link",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
+            if (roleState.isDefaultDialer && !roleState.canUseFullScreenIntent) {
+                PermissionCard(
+                    title = "Enable Lockscreen Incoming Call UI",
+                    description = "Allow full-screen call notifications so incoming SIM calls wake the screen automatically.",
+                    isGranted = false,
+                    icon = Icons.Default.NotificationsActive,
+                    actionLabel = "Allow",
+                    onActionClick = {
+                        onOpenFullScreenIntentSettings()?.let { intent ->
+                            runCatching { context.startActivity(intent) }
+                        }
+                    }
                 )
             }
 
-            // Formatted Phone Number input display
+            if (openedFromDialIntent) {
+                Surface(
+                    shape = RoundedCornerShape(RakshakRadius.pill),
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Text(
+                        text = "Pre-populated from external ACTION_DIAL / tel: link",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            // Tabular Phone Number Display
             OutlinedTextField(
                 value = phoneNumber,
                 onValueChange = { phoneNumber = DialIntentParser.sanitizeDialString(it) },
                 label = { Text("Enter phone number") },
                 placeholder = { Text("+91 98765 43210") },
                 singleLine = true,
-                textStyle = MaterialTheme.typography.headlineSmall.copy(
-                    fontWeight = FontWeight.SemiBold,
+                textStyle = TabularNumberStyle.copy(
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
                 ),
+                shape = RoundedCornerShape(RakshakRadius.xl),
                 trailingIcon = {
                     if (phoneNumber.isNotEmpty()) {
-                        IconButton(
-                            onClick = { phoneNumber = "" }
-                        ) {
+                        IconButton(onClick = { phoneNumber = "" }) {
                             Icon(Icons.AutoMirrored.Filled.Backspace, contentDescription = "Clear number")
                         }
                     }
@@ -326,12 +377,73 @@ fun DialerScreen(
                 )
             }
 
-            // Country code quick helper when field empty or lacks '+'
-            if (phoneNumber.isEmpty() || !phoneNumber.startsWith("+")) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            // Live Contact Lookup Results (real ContactsContract matches only)
+            if (matchingContacts.isNotEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(RakshakSpacing.xxs)
                 ) {
+                    matchingContacts.forEach { contact ->
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    phoneNumber = contact.primaryNumber
+                                },
+                            shape = RoundedCornerShape(RakshakRadius.md),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = RakshakSpacing.sm, vertical = RakshakSpacing.xs),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(RakshakSpacing.xs)
+                            ) {
+                                CallerAvatar(
+                                    displayNameOrNumber = contact.displayName,
+                                    photoUri = contact.photoUri,
+                                    size = 36.dp
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = contact.displayName,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = contact.primaryNumber,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        phoneNumber = contact.primaryNumber
+                                        triggerPlaceCall(contact.primaryNumber)
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Call,
+                                        contentDescription = "Call ${contact.displayName}",
+                                        tint = EmeraldTrust
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Country code + Multi-SIM chips
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(RakshakSpacing.xs, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (phoneNumber.isEmpty() || !phoneNumber.startsWith("+")) {
                     listOf("+91", "+1", "+44").forEach { code ->
                         FilterChip(
                             selected = false,
@@ -340,18 +452,14 @@ fun DialerScreen(
                         )
                     }
                 }
-            }
-
-            // Multi-SIM selector when >1 calling accounts exist
-            if (availableAccounts.size > 1) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                if (availableAccounts.size > 1) {
                     availableAccounts.forEachIndexed { idx, option ->
                         FilterChip(
                             selected = idx == selectedAccountIndex,
                             onClick = { selectedAccountIndex = idx },
+                            leadingIcon = {
+                                Icon(Icons.Default.SimCard, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
                             label = { Text(option.label) }
                         )
                     }
@@ -359,95 +467,53 @@ fun DialerScreen(
             }
 
             statusFeedback?.let { feedback ->
-                Text(
-                    text = feedback,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    textAlign = TextAlign.Center
+                WarningBanner(
+                    title = "Dialer Status",
+                    reason = feedback,
+                    tone = if (feedback.startsWith("Placing call")) BannerTone.INFO else BannerTone.WARNING
                 )
             }
 
-            // 12-key Numeric Keypad
-            val keypadRows = listOf(
-                listOf("1" to "", "2" to "ABC", "3" to "DEF"),
-                listOf("4" to "GHI", "5" to "JKL", "6" to "MNO"),
-                listOf("7" to "PQRS", "8" to "TUV", "9" to "WXYZ"),
-                listOf("*" to "", "0" to "+", "#" to "")
+            // Material 3 Expressive 12-key Numeric Keypad from CallRakshakDesignSystem
+            NumberKeypad(
+                onDigitClick = { digit ->
+                    phoneNumber = DialIntentParser.sanitizeDialString(phoneNumber + digit)
+                },
+                onZeroLongPress = {
+                    phoneNumber = DialIntentParser.sanitizeDialString(phoneNumber + "+")
+                },
+                keySize = 72.dp
             )
 
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                keypadRows.forEach { row ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        row.forEach { (digit, subLabel) ->
-                            Box(
-                                modifier = Modifier
-                                    .size(72.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .combinedClickable(
-                                        onClick = {
-                                            phoneNumber = DialIntentParser.sanitizeDialString(phoneNumber + digit)
-                                        },
-                                        onLongClick = {
-                                            if (digit == "0") {
-                                                phoneNumber = DialIntentParser.sanitizeDialString(phoneNumber + "+")
-                                            }
-                                        }
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(
-                                        text = digit,
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    if (subLabel.isNotEmpty()) {
-                                        Text(
-                                            text = subLabel,
-                                            fontSize = 10.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Place Call & Backspace Row
+            // Primary Dial Action Row: Contacts | Large Green Place Call | Backspace (tap/long-press)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = RakshakSpacing.xxs),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onOpenContacts, modifier = Modifier.size(52.dp)) {
+                IconButton(onClick = onOpenContacts, modifier = Modifier.size(56.dp)) {
                     Icon(Icons.Default.Contacts, contentDescription = "Pick from Contacts")
                 }
 
                 FloatingActionButton(
                     onClick = { triggerPlaceCall() },
-                    containerColor = Color(0xFF2E7D32),
+                    containerColor = EmeraldTrust,
                     contentColor = Color.White,
                     shape = CircleShape,
-                    modifier = Modifier.size(68.dp)
+                    modifier = Modifier.size(72.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Call,
                         contentDescription = "Place Cellular Call",
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(32.dp)
                     )
                 }
 
                 Box(
                     modifier = Modifier
-                        .size(52.dp)
+                        .size(56.dp)
                         .clip(CircleShape)
                         .combinedClickable(
                             onClick = {
@@ -463,11 +529,10 @@ fun DialerScreen(
                 }
             }
 
-            // Cellular protection boundary + LiveKit VoIP shortcut
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(RakshakSpacing.xs)
             ) {
                 Icon(
                     imageVector = Icons.Default.Info,
@@ -485,10 +550,10 @@ fun DialerScreen(
             OutlinedButton(
                 onClick = onNavigateToStartVoipCall,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(RakshakRadius.md)
             ) {
                 Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(RakshakSpacing.xs))
                 Text("Start LiveKit Protected VoIP Call")
             }
         }

@@ -64,7 +64,8 @@ class DefaultDialerInCallService : InCallService(), TelecomAudioControlDelegate 
         if (
             model.state == TelecomCallState.RINGING ||
             model.state == TelecomCallState.DIALING ||
-            model.state == TelecomCallState.CONNECTING
+            model.state == TelecomCallState.CONNECTING ||
+            model.state == TelecomCallState.SELECT_PHONE_ACCOUNT
         ) {
             launchInCallUi()
         }

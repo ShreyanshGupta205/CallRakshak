@@ -400,12 +400,13 @@ class TelecomCallRepository @Inject constructor(
             TelecomCallState.RINGING -> 0
             TelecomCallState.ACTIVE -> 1
             TelecomCallState.CONNECTING -> 2
-            TelecomCallState.DIALING -> 3
-            TelecomCallState.HOLDING -> 4
-            TelecomCallState.DISCONNECTING -> 5
-            TelecomCallState.DISCONNECTED -> 6
-            TelecomCallState.NEW -> 7
-            TelecomCallState.UNKNOWN -> 8
+            TelecomCallState.SELECT_PHONE_ACCOUNT -> 3
+            TelecomCallState.DIALING -> 4
+            TelecomCallState.HOLDING -> 5
+            TelecomCallState.DISCONNECTING -> 6
+            TelecomCallState.DISCONNECTED -> 7
+            TelecomCallState.NEW -> 8
+            TelecomCallState.UNKNOWN -> 9
         }
     }
 

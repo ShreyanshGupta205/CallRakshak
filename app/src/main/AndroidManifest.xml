@@ -25,6 +25,10 @@
     <!-- Audio capture for call monitoring - NEVER SAVED TO DISK -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <uses-feature
+        android:name="android.hardware.telephony"
+        android:required="false" />
+
     <!-- Phone state to detect incoming/outgoing calls -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
 
@@ -111,6 +115,7 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
             android:showOnLockScreen="true"
+            android:turnScreenOn="true"
             android:taskAffinity=""
             android:theme="@style/Theme.CallRakshak" />
 

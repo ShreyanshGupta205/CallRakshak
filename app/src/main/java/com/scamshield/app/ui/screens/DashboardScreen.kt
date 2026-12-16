@@ -1,5 +1,9 @@
 package com.scamshield.app.ui.screens
 
+import android.app.Activity
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,6 +24,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
@@ -56,6 +61,7 @@ import com.scamshield.app.telecom.DeviceContact
 import com.scamshield.app.ui.components.BannerTone
 import com.scamshield.app.ui.components.ContactListItem
 import com.scamshield.app.ui.components.EmptyState
+import com.scamshield.app.ui.components.PermissionCard
 import com.scamshield.app.ui.components.PrimaryButton
 import com.scamshield.app.ui.components.PrimaryButtonTone
 import com.scamshield.app.ui.components.ProtectionStatusCard
@@ -97,9 +103,18 @@ fun DashboardScreen(
     onNavigateToProtection: () -> Unit = {},
     onNavigateToScamAlert: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
+    onRequestDefaultDialerIntent: () -> Intent? = { null },
+    onDefaultDialerRoleResult: (Boolean) -> Unit = {},
+    onOpenDefaultAppsSettings: () -> Intent? = { null },
     onCallNumber: (String) -> Unit = {},
     onOpenMessageScan: () -> Unit = {}
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val defaultDialerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        onDefaultDialerRoleResult(result.resultCode == Activity.RESULT_OK)
+    }
     var searchQuery by remember { mutableStateOf("") }
     val trimmedQuery = searchQuery.trim()
     val dateFormat = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
@@ -325,6 +340,33 @@ fun DashboardScreen(
                             Spacer(Modifier.width(RakshakSpacing.xxs))
                             Text("Dialer")
                         }
+                    }
+                }
+
+                // Prompt to activate Default Phone role when still using OEM/Google Phone
+                if (!isDefaultDialer) {
+                    item {
+                        PermissionCard(
+                            title = "Use CallRakshak as Your Phone App",
+                            description = "Handle SIM calls directly on CallRakshak's custom incoming and active call screens.",
+                            isGranted = false,
+                            icon = Icons.Default.PhoneAndroid,
+                            actionLabel = "Set Default",
+                            onActionClick = {
+                                val intent = onRequestDefaultDialerIntent()
+                                if (intent != null) {
+                                    runCatching { defaultDialerLauncher.launch(intent) }.onFailure {
+                                        onOpenDefaultAppsSettings()?.let { fallback ->
+                                            runCatching { context.startActivity(fallback) }
+                                        }
+                                    }
+                                } else {
+                                    onOpenDefaultAppsSettings()?.let { fallback ->
+                                        runCatching { context.startActivity(fallback) }
+                                    }
+                                }
+                            }
+                        )
                     }
                 }
 

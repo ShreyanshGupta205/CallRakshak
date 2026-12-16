@@ -15,6 +15,7 @@ enum class TelecomCallState(val label: String) {
     ACTIVE("Connected"),
     DISCONNECTED("Call Ended"),
     CONNECTING("Connecting"),
+    SELECT_PHONE_ACCOUNT("Choose SIM"),
     DISCONNECTING("Ending Call"),
     UNKNOWN("Call");
 
@@ -104,6 +105,7 @@ object TelecomCallMapper {
             Call.STATE_ACTIVE -> TelecomCallState.ACTIVE
             Call.STATE_DISCONNECTED -> TelecomCallState.DISCONNECTED
             Call.STATE_CONNECTING -> TelecomCallState.CONNECTING
+            Call.STATE_SELECT_PHONE_ACCOUNT -> TelecomCallState.SELECT_PHONE_ACCOUNT
             Call.STATE_DISCONNECTING -> TelecomCallState.DISCONNECTING
             else -> TelecomCallState.UNKNOWN
         }
