@@ -110,6 +110,9 @@ dependencies {
     // Coroutines
     implementation(libs.kotlinx.coroutines.android)
 
+    // LiveKit Android SDK (WebRTC calling)
+    implementation(libs.livekit.android)
+
     // Testing
     testImplementation(libs.junit)
     testImplementation(platform(libs.androidx.compose.bom))

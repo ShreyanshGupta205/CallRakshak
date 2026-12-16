@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Allow local self-hosted dev LiveKit / token server (http:// / ws://) in debug builds only -->
+    <application android:usesCleartextTraffic="true" />
+</manifest>

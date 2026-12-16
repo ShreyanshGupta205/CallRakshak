@@ -50,20 +50,15 @@
     <!-- End calls programmatically -->
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
 
-    <!--
-    PERMISSIONS WE INTENTIONALLY DO NOT REQUEST:
-    - INTERNET: Cannot connect to any server (PRIVACY GUARANTEE)
-    - READ_CALL_LOG: Don't need call history
-    - WRITE_CONTACTS: We never modify contacts
-    - ACCESS_FINE_LOCATION: Don't need, don't want
-    - CAMERA: Not relevant
-    - WRITE_EXTERNAL_STORAGE: No file exports
-    -->
-
-    <!-- CRITICAL: Explicitly REMOVE network permissions added by dependencies -->
-    <!-- This ensures NO DATA can ever leave the device -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+    <!-- CallRakshak Privacy Boundary:
+         LiveKit WebRTC calling requires INTERNET and network permissions to
+         transmit encrypted audio between call participants.
+         All speech-to-text and scam detection run 100% locally on-device. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:name=".ScamShieldApp"

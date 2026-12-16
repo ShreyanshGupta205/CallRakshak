@@ -1,8 +1,6 @@
 package com.scamshield.app.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,13 +14,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -42,20 +43,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.scamshield.app.calling.CallConnectionState
+import com.scamshield.app.calling.CallSessionState
 import com.scamshield.app.model.ThreatLevel
 import com.scamshield.app.ui.theme.DangerRed
 import com.scamshield.app.ui.theme.RakshakIndigo
 import com.scamshield.app.ui.theme.RakshakTeal
 import com.scamshield.app.ui.theme.SafeGreen
+import com.scamshield.app.ui.theme.WarningOrange
 import kotlinx.coroutines.delay
 
 data class CallTranscriptLine(
@@ -66,48 +70,72 @@ data class CallTranscriptLine(
 )
 
 /**
- * Active Call screen showing dual-stream monitoring status, live transcript view,
- * call controls, and real-time risk badge. LiveKit + sherpa-onnx hook in Phases 2-4.
+ * Active Call screen wired to LiveKit CallSessionState (with fallback defaults for UI tests).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActiveCallScreen(
     roomId: String,
     participantName: String,
+    sessionState: CallSessionState = CallSessionState(
+        roomName = roomId,
+        participantName = participantName,
+        connectionState = CallConnectionState.CONNECTED,
+        statusDetail = "Connected to $roomId"
+    ),
+    transcriptLines: List<CallTranscriptLine> = emptyList(),
+    currentThreatLevel: ThreatLevel = ThreatLevel.SAFE,
+    onToggleMute: () -> Unit = {},
+    onToggleSpeaker: () -> Unit = {},
+    onRetryConnect: () -> Unit = {},
     onEndCall: () -> Unit,
     onInspectAlert: () -> Unit
 ) {
     var elapsedSeconds by remember { mutableIntStateOf(0) }
-    var isMuted by remember { mutableStateOf(false) }
-    var isSpeakerOn by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1000L)
-            elapsedSeconds++
+    LaunchedEffect(sessionState.connectionState) {
+        if (sessionState.connectionState == CallConnectionState.CONNECTED) {
+            while (true) {
+                delay(1000L)
+                elapsedSeconds++
+            }
         }
     }
 
-    val previewLines = remember {
-        listOf(
-            CallTranscriptLine(
-                speaker = "CALLER",
-                text = "Waiting for LiveKit remote audio stream (Phase 2/3)...",
-                timestampLabel = "00:00",
-                isCaller = true
-            ),
-            CallTranscriptLine(
-                speaker = "USER ($participantName)",
-                text = "Local microphone pipeline ready for Phase 3/4.",
-                timestampLabel = "00:01",
-                isCaller = false
+    val effectiveLines = remember(transcriptLines, sessionState.hasRemoteAudioTrack, participantName) {
+        if (transcriptLines.isNotEmpty()) {
+            transcriptLines
+        } else {
+            listOf(
+                CallTranscriptLine(
+                    speaker = "CALLER",
+                    text = if (sessionState.hasRemoteAudioTrack) {
+                        "Remote audio track subscribed (on-device STT attaches in Phases 3–4)."
+                    } else {
+                        "Waiting for remote caller to join room $roomId..."
+                    },
+                    timestampLabel = "00:00",
+                    isCaller = true
+                ),
+                CallTranscriptLine(
+                    speaker = "USER ($participantName)",
+                    text = if (sessionState.isMuted) "Microphone muted." else "Local microphone active.",
+                    timestampLabel = "00:01",
+                    isCaller = false
+                )
             )
-        )
+        }
     }
 
     val minutes = elapsedSeconds / 60
     val seconds = elapsedSeconds % 60
     val timerText = "%02d:%02d".format(minutes, seconds)
+
+    val riskColor = when (currentThreatLevel) {
+        ThreatLevel.CRITICAL, ThreatLevel.HIGH -> DangerRed
+        ThreatLevel.MEDIUM -> WarningOrange
+        else -> SafeGreen
+    }
 
     Scaffold(
         topBar = {
@@ -120,7 +148,7 @@ fun ActiveCallScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "On-Device Shield • $timerText",
+                            text = "${sessionState.connectionState.name} • $timerText",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -129,7 +157,7 @@ fun ActiveCallScreen(
                 actions = {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = SafeGreen.copy(alpha = 0.15f),
+                        color = riskColor.copy(alpha = 0.15f),
                         modifier = Modifier.padding(end = 12.dp)
                     ) {
                         Row(
@@ -139,15 +167,15 @@ fun ActiveCallScreen(
                             Icon(
                                 imageVector = Icons.Default.Shield,
                                 contentDescription = null,
-                                tint = SafeGreen,
+                                tint = riskColor,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = ThreatLevel.SAFE.displayName.uppercase(),
+                                text = currentThreatLevel.displayName.uppercase(),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = SafeGreen
+                                color = riskColor
                             )
                         }
                     }
@@ -162,11 +190,16 @@ fun ActiveCallScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Stream & Privacy Status Bar
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = RakshakIndigo)
+                colors = CardDefaults.cardColors(
+                    containerColor = if (sessionState.connectionState == CallConnectionState.ERROR) {
+                        DangerRed
+                    } else {
+                        RakshakIndigo
+                    }
+                )
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(
@@ -179,28 +212,59 @@ fun ActiveCallScreen(
                                 modifier = Modifier
                                     .size(10.dp)
                                     .clip(CircleShape)
-                                    .background(if (isMuted) Color.Gray else Color(0xFF4CAF50))
+                                    .background(if (sessionState.isMuted) Color.Gray else Color(0xFF4CAF50))
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (isMuted) "Mic Muted" else "Mic Indicator Active",
+                                text = if (sessionState.isMuted) "Mic Muted" else "Mic Indicator Active",
                                 color = Color.White,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        Text(
-                            text = "UI Foundation (Phase 1)",
-                            color = Color.White.copy(alpha = 0.8f),
-                            style = MaterialTheme.typography.labelSmall
-                        )
+                        if (sessionState.isE2eeEnabled) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Default.Lock,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "E2EE",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Stream A (Local) & Stream B (Remote) dual-pipeline capture will attach here in Phases 2–4.",
-                        color = Color.White.copy(alpha = 0.9f),
+                        text = sessionState.errorMessage ?: sessionState.statusDetail,
+                        color = Color.White.copy(alpha = 0.92f),
                         style = MaterialTheme.typography.bodySmall
                     )
+                    if (sessionState.remoteParticipants.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Remote: ${sessionState.remoteParticipants.joinToString(", ")}",
+                            color = Color.White.copy(alpha = 0.85f),
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                    if (sessionState.connectionState == CallConnectionState.ERROR) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = onRetryConnect,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Retry Connection")
+                        }
+                    }
                 }
             }
 
@@ -216,7 +280,7 @@ fun ActiveCallScreen(
                     .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(previewLines) { line ->
+                items(effectiveLines) { line ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -265,7 +329,6 @@ fun ActiveCallScreen(
                 Text("Preview Scam Alert Screen")
             }
 
-            // Bottom Call Controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -274,23 +337,23 @@ fun ActiveCallScreen(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.toggleable(
-                        value = isMuted,
+                        value = sessionState.isMuted,
                         role = Role.Switch,
-                        onValueChange = { isMuted = it }
+                        onValueChange = { onToggleMute() }
                     )
                 ) {
                     FilledTonalIconToggleButton(
-                        checked = isMuted,
-                        onCheckedChange = { isMuted = it },
+                        checked = sessionState.isMuted,
+                        onCheckedChange = { onToggleMute() },
                         modifier = Modifier.size(56.dp)
                     ) {
                         Icon(
-                            imageVector = if (isMuted) Icons.Default.MicOff else Icons.Default.Mic,
-                            contentDescription = if (isMuted) "Unmute mic" else "Mute mic"
+                            imageVector = if (sessionState.isMuted) Icons.Default.MicOff else Icons.Default.Mic,
+                            contentDescription = if (sessionState.isMuted) "Unmute mic" else "Mute mic"
                         )
                     }
                     Text(
-                        text = if (isMuted) "Unmute" else "Mute",
+                        text = if (sessionState.isMuted) "Unmute" else "Mute",
                         style = MaterialTheme.typography.labelSmall
                     )
                 }
@@ -311,14 +374,14 @@ fun ActiveCallScreen(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.toggleable(
-                        value = isSpeakerOn,
+                        value = sessionState.isSpeakerOn,
                         role = Role.Switch,
-                        onValueChange = { isSpeakerOn = it }
+                        onValueChange = { onToggleSpeaker() }
                     )
                 ) {
                     FilledTonalIconToggleButton(
-                        checked = isSpeakerOn,
-                        onCheckedChange = { isSpeakerOn = it },
+                        checked = sessionState.isSpeakerOn,
+                        onCheckedChange = { onToggleSpeaker() },
                         modifier = Modifier.size(56.dp)
                     ) {
                         Icon(

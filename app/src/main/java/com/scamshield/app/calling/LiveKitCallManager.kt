@@ -1,0 +1,387 @@
+package com.scamshield.app.calling
+
+import android.content.Context
+import android.media.AudioManager
+import android.util.Log
+import dagger.hilt.android.qualifiers.ApplicationContext
+import io.livekit.android.AudioOptions
+import io.livekit.android.ConnectOptions
+import io.livekit.android.LiveKit
+import io.livekit.android.LiveKitOverrides
+import io.livekit.android.RoomOptions
+import io.livekit.android.audio.AudioProcessorOptions
+import io.livekit.android.e2ee.BaseKeyProvider
+import io.livekit.android.e2ee.E2EEOptions
+import io.livekit.android.events.RoomEvent
+import io.livekit.android.events.collect
+import io.livekit.android.room.Room
+import io.livekit.android.room.track.LocalAudioTrack
+import io.livekit.android.room.track.RemoteAudioTrack
+import io.livekit.android.room.track.Track
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Manages two-person LiveKit audio calls (connect, publish mic, subscribe remote audio,
+ * mute/unmute, speakerphone, reconnect, and disconnect).
+ *
+ * Exposes optional audio processor / track attachment hooks for Phase 3 dual-stream PCM capture.
+ */
+@Singleton
+class LiveKitCallManager @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val tokenClient: LiveKitTokenClient
+) {
+    private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
+
+    private val _sessionState = MutableStateFlow(CallSessionState())
+    val sessionState: StateFlow<CallSessionState> = _sessionState.asStateFlow()
+
+    private var room: Room? = null
+    private var eventJob: Job? = null
+    private var audioProcessorOptions: AudioProcessorOptions? = null
+    private var onRemoteAudioTrackChanged: ((RemoteAudioTrack?) -> Unit)? = null
+    private var onLocalAudioTrackChanged: ((LocalAudioTrack?) -> Unit)? = null
+
+    fun configureAudioHooks(
+        processorOptions: AudioProcessorOptions? = null,
+        onLocalTrack: ((LocalAudioTrack?) -> Unit)? = null,
+        onRemoteTrack: ((RemoteAudioTrack?) -> Unit)? = null
+    ) {
+        this.audioProcessorOptions = processorOptions
+        this.onLocalAudioTrackChanged = onLocalTrack
+        this.onRemoteAudioTrackChanged = onRemoteTrack
+    }
+
+    suspend fun joinCall(
+        serverUrl: String,
+        tokenServerUrl: String,
+        roomName: String,
+        participantName: String,
+        manualToken: String? = null,
+        e2eePassphrase: String? = null
+    ) {
+        disconnect()
+
+        val cleanRoom = roomName.trim()
+        val cleanName = participantName.trim()
+        val cleanWsUrl = serverUrl.trim()
+
+        if (cleanRoom.isBlank() || cleanName.isBlank()) {
+            _sessionState.update {
+                it.copy(
+                    connectionState = CallConnectionState.ERROR,
+                    errorMessage = "Room name and participant name are required.",
+                    statusDetail = "Invalid room parameters"
+                )
+            }
+            return
+        }
+
+        val resolvedToken: String
+        val resolvedWsUrl: String
+        if (!manualToken.isNullOrBlank()) {
+            resolvedToken = manualToken.trim()
+            resolvedWsUrl = cleanWsUrl
+        } else {
+            _sessionState.value = CallSessionState(
+                roomName = cleanRoom,
+                participantName = cleanName,
+                serverUrl = cleanWsUrl,
+                tokenServerUrl = tokenServerUrl.trim(),
+                connectionState = CallConnectionState.FETCHING_TOKEN,
+                statusDetail = "Requesting token from local token service..."
+            )
+
+            val tokenResult = tokenClient.fetchToken(tokenServerUrl, cleanRoom, cleanName)
+            if (tokenResult.isFailure) {
+                val msg = tokenResult.exceptionOrNull()?.message ?: "Failed to fetch token"
+                Log.e(TAG, "Token fetch failed: $msg")
+                _sessionState.update {
+                    it.copy(
+                        connectionState = CallConnectionState.ERROR,
+                        errorMessage = msg,
+                        statusDetail = "Token fetch failed"
+                    )
+                }
+                return
+            }
+            val resp = tokenResult.getOrThrow()
+            resolvedToken = resp.token
+            resolvedWsUrl = if (cleanWsUrl.isNotBlank()) cleanWsUrl else (resp.wsUrl ?: CallSessionState.DEFAULT_LIVEKIT_URL)
+        }
+
+        if (resolvedWsUrl.isBlank()) {
+            _sessionState.update {
+                it.copy(
+                    connectionState = CallConnectionState.ERROR,
+                    errorMessage = "LiveKit WebSocket URL is required.",
+                    statusDetail = "Missing server URL"
+                )
+            }
+            return
+        }
+
+        _sessionState.update {
+            it.copy(
+                roomName = cleanRoom,
+                participantName = cleanName,
+                serverUrl = resolvedWsUrl,
+                tokenServerUrl = tokenServerUrl.trim(),
+                connectionState = CallConnectionState.CONNECTING,
+                isE2eeEnabled = !e2eePassphrase.isNullOrBlank(),
+                statusDetail = "Connecting to $resolvedWsUrl...",
+                errorMessage = null
+            )
+        }
+
+        try {
+            val e2eeOptions = e2eePassphrase?.takeIf { it.isNotBlank() }?.let { secret ->
+                E2EEOptions(
+                    keyProvider = BaseKeyProvider(enableSharedKey = true).apply {
+                        setSharedKey(secret)
+                    }
+                )
+            }
+
+            val roomOptions = RoomOptions(
+                adaptiveStream = true,
+                dynacast = true,
+                e2eeOptions = e2eeOptions
+            )
+
+            val overrides = audioProcessorOptions?.let { procOpts ->
+                LiveKitOverrides(
+                    audioOptions = AudioOptions(
+                        audioProcessorOptions = procOpts
+                    )
+                )
+            } ?: LiveKitOverrides()
+
+            val newRoom = LiveKit.create(
+                appContext = context,
+                options = roomOptions,
+                overrides = overrides
+            )
+            room = newRoom
+            observeRoomEvents(newRoom)
+
+            newRoom.connect(
+                url = resolvedWsUrl,
+                token = resolvedToken,
+                options = ConnectOptions(
+                    autoSubscribe = true,
+                    audio = true,
+                    video = false
+                )
+            )
+
+            val micPublished = newRoom.localParticipant.setMicrophoneEnabled(true)
+            val localTrack = newRoom.localParticipant
+                .getTrackPublication(Track.Source.MICROPHONE)
+                ?.track as? LocalAudioTrack
+            onLocalAudioTrackChanged?.invoke(localTrack)
+
+            _sessionState.update {
+                it.copy(
+                    connectionState = CallConnectionState.CONNECTED,
+                    isMicrophonePublished = micPublished,
+                    isMuted = !micPublished,
+                    remoteParticipants = newRoom.remoteParticipants.keys.map { id -> id.value },
+                    statusDetail = "Connected to $cleanRoom",
+                    errorMessage = null
+                )
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "LiveKit connect failed", e)
+            cleanupRoomOnly()
+            _sessionState.update {
+                it.copy(
+                    connectionState = CallConnectionState.ERROR,
+                    errorMessage = e.message ?: "Connection failed",
+                    statusDetail = "Connection failed"
+                )
+            }
+        }
+    }
+
+    private fun observeRoomEvents(targetRoom: Room) {
+        eventJob?.cancel()
+        eventJob = scope.launch {
+            targetRoom.events.collect { event ->
+                when (event) {
+                    is RoomEvent.Connected -> {
+                        _sessionState.update {
+                            it.copy(
+                                connectionState = CallConnectionState.CONNECTED,
+                                statusDetail = "Connected",
+                                errorMessage = null
+                            )
+                        }
+                    }
+
+                    is RoomEvent.Reconnecting -> {
+                        _sessionState.update {
+                            it.copy(
+                                connectionState = CallConnectionState.RECONNECTING,
+                                statusDetail = "Connection lost — reconnecting..."
+                            )
+                        }
+                    }
+
+                    is RoomEvent.Reconnected -> {
+                        _sessionState.update {
+                            it.copy(
+                                connectionState = CallConnectionState.CONNECTED,
+                                statusDetail = "Reconnected",
+                                errorMessage = null
+                            )
+                        }
+                    }
+
+                    is RoomEvent.Disconnected -> {
+                        onRemoteAudioTrackChanged?.invoke(null)
+                        onLocalAudioTrackChanged?.invoke(null)
+                        val reasonText = event.error?.message ?: event.reason?.name
+                        _sessionState.update {
+                            it.copy(
+                                connectionState = CallConnectionState.DISCONNECTED,
+                                isMicrophonePublished = false,
+                                hasRemoteAudioTrack = false,
+                                remoteParticipants = emptyList(),
+                                statusDetail = reasonText?.let { r -> "Disconnected ($r)" } ?: "Disconnected"
+                            )
+                        }
+                    }
+
+                    is RoomEvent.FailedToConnect -> {
+                        _sessionState.update {
+                            it.copy(
+                                connectionState = CallConnectionState.ERROR,
+                                errorMessage = event.error.message ?: "Failed to connect",
+                                statusDetail = "Failed to connect"
+                            )
+                        }
+                    }
+
+                    is RoomEvent.ParticipantConnected -> {
+                        val list = targetRoom.remoteParticipants.keys.map { it.value }
+                        _sessionState.update {
+                            it.copy(
+                                remoteParticipants = list,
+                                statusDetail = "${event.participant.identity?.value ?: "Caller"} joined"
+                            )
+                        }
+                    }
+
+                    is RoomEvent.ParticipantDisconnected -> {
+                        val list = targetRoom.remoteParticipants.keys.map { it.value }
+                        _sessionState.update {
+                            it.copy(
+                                remoteParticipants = list,
+                                hasRemoteAudioTrack = list.isNotEmpty() && it.hasRemoteAudioTrack,
+                                statusDetail = "${event.participant.identity?.value ?: "Caller"} left"
+                            )
+                        }
+                    }
+
+                    is RoomEvent.TrackSubscribed -> {
+                        val track = event.track
+                        if (track is RemoteAudioTrack) {
+                            onRemoteAudioTrackChanged?.invoke(track)
+                            _sessionState.update {
+                                it.copy(
+                                    hasRemoteAudioTrack = true,
+                                    statusDetail = "Receiving remote audio"
+                                )
+                            }
+                        }
+                    }
+
+                    is RoomEvent.TrackUnsubscribed -> {
+                        if (event.track is RemoteAudioTrack) {
+                            onRemoteAudioTrackChanged?.invoke(null)
+                            _sessionState.update {
+                                it.copy(hasRemoteAudioTrack = false)
+                            }
+                        }
+                    }
+
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    suspend fun toggleMute(): Boolean {
+        val currentMuted = _sessionState.value.isMuted
+        val newMuted = !currentMuted
+        val activeRoom = room
+        if (activeRoom != null) {
+            try {
+                activeRoom.localParticipant.setMicrophoneEnabled(!newMuted)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to toggle mic", e)
+            }
+        }
+        _sessionState.update {
+            it.copy(
+                isMuted = newMuted,
+                isMicrophonePublished = !newMuted
+            )
+        }
+        return newMuted
+    }
+
+    fun toggleSpeakerphone(): Boolean {
+        val newSpeaker = !_sessionState.value.isSpeakerOn
+        try {
+            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            @Suppress("DEPRECATION")
+            audioManager?.isSpeakerphoneOn = newSpeaker
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to toggle speakerphone", e)
+        }
+        _sessionState.update { it.copy(isSpeakerOn = newSpeaker) }
+        return newSpeaker
+    }
+
+    fun disconnect() {
+        onRemoteAudioTrackChanged?.invoke(null)
+        onLocalAudioTrackChanged?.invoke(null)
+        cleanupRoomOnly()
+        _sessionState.update {
+            CallSessionState(
+                serverUrl = it.serverUrl,
+                tokenServerUrl = it.tokenServerUrl,
+                connectionState = CallConnectionState.DISCONNECTED,
+                statusDetail = "Call ended"
+            )
+        }
+    }
+
+    private fun cleanupRoomOnly() {
+        eventJob?.cancel()
+        eventJob = null
+        try {
+            room?.disconnect()
+            room?.release()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error releasing LiveKit room", e)
+        }
+        room = null
+    }
+
+    companion object {
+        private const val TAG = "LiveKitCallManager"
+    }
+}

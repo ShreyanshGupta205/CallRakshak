@@ -1,5 +1,6 @@
 package com.scamshield.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,11 +14,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
@@ -34,6 +36,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -43,27 +46,43 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.scamshield.app.calling.CallSessionState
 import com.scamshield.app.ui.theme.RakshakIndigo
 import com.scamshield.app.ui.theme.RakshakTeal
 import kotlin.random.Random
 
+data class StartCallParams(
+    val roomId: String,
+    val participantName: String,
+    val isHost: Boolean,
+    val serverUrl: String,
+    val tokenServerUrl: String,
+    val manualToken: String?,
+    val e2eePassphrase: String?
+)
+
 /**
  * Start / Join Protected Call screen.
- * Prepares room configuration and participant consent before entering Active Call.
- * LiveKit transport wiring is added in Phase 2.
+ * Configures room name, display name, local LiveKit & token server URLs, and optional E2EE passphrase.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StartCallScreen(
     onNavigateBack: () -> Unit,
-    onStartCall: (roomId: String, participantName: String, isHost: Boolean) -> Unit
+    onStartCall: (StartCallParams) -> Unit
 ) {
     var roomId by remember { mutableStateOf("rakshak-${Random.nextInt(1000, 9999)}") }
     var participantName by remember { mutableStateOf("Shreyansh") }
     var isHost by remember { mutableStateOf(true) }
     var consentChecked by remember { mutableStateOf(true) }
+    var showServerOptions by remember { mutableStateOf(false) }
+    var serverUrl by remember { mutableStateOf(CallSessionState.DEFAULT_LIVEKIT_URL) }
+    var tokenServerUrl by remember { mutableStateOf(CallSessionState.DEFAULT_TOKEN_SERVER_URL) }
+    var manualToken by remember { mutableStateOf("") }
+    var e2eePassphrase by remember { mutableStateOf("") }
 
     val canJoin = roomId.isNotBlank() && participantName.isNotBlank() && consentChecked
 
@@ -91,7 +110,7 @@ fun StartCallScreen(
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -112,13 +131,13 @@ fun StartCallScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "Two-Way Encrypted Call Setup",
+                            text = "LiveKit Two-Way Encrypted Call",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Text(
-                            text = "LiveKit audio transport connects in Phase 2. On-device AI will analyze both streams locally.",
+                            text = "Connects two devices via LiveKit WebRTC. AI transcription & scam analysis remain 100% on-device.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -165,6 +184,51 @@ fun StartCallScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
+            TextButton(
+                onClick = { showServerOptions = !showServerOptions },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Self-Hosted Server & E2EE Options")
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    imageVector = if (showServerOptions) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = null
+                )
+            }
+
+            AnimatedVisibility(visible = showServerOptions) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = serverUrl,
+                        onValueChange = { serverUrl = it.trim() },
+                        label = { Text("LiveKit WebSocket URL") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = tokenServerUrl,
+                        onValueChange = { tokenServerUrl = it.trim() },
+                        label = { Text("Local Token Server URL") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = e2eePassphrase,
+                        onValueChange = { e2eePassphrase = it },
+                        label = { Text("Optional Shared E2EE Passphrase") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = manualToken,
+                        onValueChange = { manualToken = it.trim() },
+                        label = { Text("Optional Manual JWT Token (skip token server)") },
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -188,7 +252,7 @@ fun StartCallScreen(
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Call audio is transmitted between participants over encrypted WebRTC. Speech transcription and scam analysis stay 100% on your phone and are never uploaded to cloud AI.",
+                        text = "Voice audio is transmitted between participants over WebRTC (use a shared passphrase for client-side E2EE). Speech recognition & scam analysis stay 100% on-device.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -219,7 +283,17 @@ fun StartCallScreen(
 
             Button(
                 onClick = {
-                    onStartCall(roomId.ifBlank { "rakshak-demo" }, participantName.ifBlank { "User" }, isHost)
+                    onStartCall(
+                        StartCallParams(
+                            roomId = roomId.ifBlank { "rakshak-demo" },
+                            participantName = participantName.ifBlank { "User" },
+                            isHost = isHost,
+                            serverUrl = serverUrl,
+                            tokenServerUrl = tokenServerUrl,
+                            manualToken = manualToken.takeIf { it.isNotBlank() },
+                            e2eePassphrase = e2eePassphrase.takeIf { it.isNotBlank() }
+                        )
+                    )
                 },
                 enabled = canJoin,
                 modifier = Modifier

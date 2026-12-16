@@ -10,17 +10,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.scamshield.app.calling.CallConnectionState
+import com.scamshield.app.calling.CallSessionState
 import com.scamshield.app.data.preferences.UserPreferencesRepository
 import com.scamshield.app.permission.PermissionManager
 import com.scamshield.app.service.CallMonitorService
@@ -34,8 +38,10 @@ import com.scamshield.app.ui.screens.PrivacyDashboardScreen
 import com.scamshield.app.ui.screens.ScamAlertScreen
 import com.scamshield.app.ui.screens.ScamAlertUiModel
 import com.scamshield.app.ui.screens.SettingsScreen
+import com.scamshield.app.ui.screens.StartCallParams
 import com.scamshield.app.ui.screens.StartCallScreen
 import com.scamshield.app.ui.theme.CallRakshakTheme
+import com.scamshield.app.ui.viewmodel.CallViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -82,7 +88,7 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * Main app composable with CallRakshak navigation and onboarding.
+ * Main app composable with CallRakshak navigation, onboarding, and LiveKit CallViewModel.
  */
 @Composable
 fun ScamShieldApp(
@@ -100,14 +106,42 @@ fun ScamShieldApp(
     if (showOnboarding == null) return
 
     val startDestination = if (showOnboarding == true) Screen.Onboarding.route else Screen.Dashboard.route
+    val callViewModel: CallViewModel = hiltViewModel()
+    val callSession by callViewModel.sessionState.collectAsState()
+    var lastCallParams by remember { mutableStateOf<StartCallParams?>(null) }
 
     CallRakshakNavHost(
         startDestination = startDestination,
-        onCompleteOnboarding = {
-            onStartProtection()
-        },
+        permissionManager = permissionManager,
         userPreferencesRepository = userPreferencesRepository,
-        permissionManager = permissionManager
+        callSessionState = callSession,
+        onCompleteOnboarding = { onStartProtection() },
+        onJoinCall = { params ->
+            lastCallParams = params
+            callViewModel.joinCall(
+                serverUrl = params.serverUrl,
+                tokenServerUrl = params.tokenServerUrl,
+                roomName = params.roomId,
+                participantName = params.participantName,
+                manualToken = params.manualToken,
+                e2eePassphrase = params.e2eePassphrase
+            )
+        },
+        onToggleMute = { callViewModel.toggleMute() },
+        onToggleSpeaker = { callViewModel.toggleSpeakerphone() },
+        onRetryConnect = {
+            lastCallParams?.let { params ->
+                callViewModel.joinCall(
+                    serverUrl = params.serverUrl,
+                    tokenServerUrl = params.tokenServerUrl,
+                    roomName = params.roomId,
+                    participantName = params.participantName,
+                    manualToken = params.manualToken,
+                    e2eePassphrase = params.e2eePassphrase
+                )
+            }
+        },
+        onEndCall = { callViewModel.endCall() }
     )
 }
 
@@ -119,11 +153,27 @@ fun CallRakshakNavHost(
     startDestination: String = Screen.Dashboard.route,
     permissionManager: PermissionManager? = null,
     userPreferencesRepository: UserPreferencesRepository? = null,
-    onCompleteOnboarding: () -> Unit = {}
+    callSessionState: CallSessionState? = null,
+    onCompleteOnboarding: () -> Unit = {},
+    onJoinCall: (StartCallParams) -> Unit = {},
+    onToggleMute: (() -> Unit)? = null,
+    onToggleSpeaker: (() -> Unit)? = null,
+    onRetryConnect: () -> Unit = {},
+    onEndCall: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
     var activeAlert by remember { mutableStateOf(ScamAlertUiModel()) }
+    var localPreviewSession by remember {
+        mutableStateOf(
+            CallSessionState(
+                roomName = "preview",
+                participantName = "User",
+                connectionState = CallConnectionState.CONNECTED,
+                statusDetail = "Connected"
+            )
+        )
+    }
 
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         NavHost(
@@ -175,8 +225,19 @@ fun CallRakshakNavHost(
             composable(Screen.StartCall.route) {
                 StartCallScreen(
                     onNavigateBack = { navController.popBackStack() },
-                    onStartCall = { roomId, participantName, _ ->
-                        navController.navigate(Screen.ActiveCall.createRoute(roomId, participantName))
+                    onStartCall = { params ->
+                        localPreviewSession = localPreviewSession.copy(
+                            roomName = params.roomId,
+                            participantName = params.participantName,
+                            isMuted = false,
+                            isSpeakerOn = false,
+                            connectionState = CallConnectionState.CONNECTED,
+                            statusDetail = "Connected to ${params.roomId}"
+                        )
+                        onJoinCall(params)
+                        navController.navigate(
+                            Screen.ActiveCall.createRoute(params.roomId, params.participantName)
+                        )
                     }
                 )
             }
@@ -190,10 +251,33 @@ fun CallRakshakNavHost(
             ) { backStackEntry ->
                 val roomId = backStackEntry.arguments?.getString("roomId") ?: "rakshak-room"
                 val participantName = backStackEntry.arguments?.getString("participantName") ?: "User"
+                val effectiveSession = callSessionState ?: localPreviewSession
+
                 ActiveCallScreen(
                     roomId = roomId,
                     participantName = participantName,
+                    sessionState = effectiveSession,
+                    onToggleMute = {
+                        if (onToggleMute != null) {
+                            onToggleMute()
+                        } else {
+                            localPreviewSession = localPreviewSession.copy(
+                                isMuted = !localPreviewSession.isMuted
+                            )
+                        }
+                    },
+                    onToggleSpeaker = {
+                        if (onToggleSpeaker != null) {
+                            onToggleSpeaker()
+                        } else {
+                            localPreviewSession = localPreviewSession.copy(
+                                isSpeakerOn = !localPreviewSession.isSpeakerOn
+                            )
+                        }
+                    },
+                    onRetryConnect = onRetryConnect,
                     onEndCall = {
+                        onEndCall()
                         navController.popBackStack(Screen.Dashboard.route, inclusive = false)
                     },
                     onInspectAlert = {
@@ -207,6 +291,7 @@ fun CallRakshakNavHost(
                 ScamAlertScreen(
                     alert = activeAlert,
                     onEndCall = {
+                        onEndCall()
                         navController.popBackStack(Screen.Dashboard.route, inclusive = false)
                     },
                     onMarkSafe = {
