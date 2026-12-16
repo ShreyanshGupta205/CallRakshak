@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.scamshield.app.telecom.TelecomCallState
 import com.scamshield.app.telecom.TelecomCallUiModel
 import com.scamshield.app.ui.theme.CallRakshakTheme
@@ -94,5 +95,46 @@ class TelecomInCallScreenUiTest {
 
         composeRule.onNodeWithContentDescription("End Call").performClick()
         assertEquals("tc-11", disconnectedId)
+    }
+
+    @Test
+    fun activeCellularCall_midCallScamAssistFlagsOtpAndEndsCall() {
+        var reportedCallId: String? = null
+        var reportedNumber: String? = null
+
+        val active = TelecomCallUiModel(
+            callId = "tc-assist",
+            phoneNumber = "+919988776655",
+            state = TelecomCallState.ACTIVE,
+            directionIncoming = true,
+            connectTimeMillis = System.currentTimeMillis() - 3_000L
+        )
+
+        composeRule.setContent {
+            CallRakshakTheme(darkTheme = false) {
+                TelecomInCallScreen(
+                    ringingCall = null,
+                    primaryCall = active,
+                    totalCallCount = 1,
+                    onAcceptCall = {},
+                    onRejectCall = {},
+                    onDisconnectCall = {},
+                    onReportSpamAndDisconnect = { callId, number, _ ->
+                        reportedCallId = callId
+                        reportedNumber = number
+                    },
+                    onCloseUi = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Check What Caller Asked").performClick()
+        composeRule.onNodeWithText("Mid-Call Scam Check").assertIsDisplayed()
+        composeRule.onNodeWithText("OTP / PIN").performClick()
+        composeRule.onNodeWithText("End Call & Flag Spam").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("End Call & Flag Spam").performClick()
+
+        assertEquals("tc-assist", reportedCallId)
+        assertEquals("+919988776655", reportedNumber)
     }
 }

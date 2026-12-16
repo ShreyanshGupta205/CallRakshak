@@ -23,6 +23,8 @@ data class DefaultDialerRoleState(
     val isRoleSupported: Boolean = false,
     val isDefaultDialer: Boolean = false,
     val canUseFullScreenIntent: Boolean = true,
+    val isCallScreeningSupported: Boolean = false,
+    val isCallScreeningHeld: Boolean = false,
     val currentDefaultDialerPackage: String? = null,
     val statusMessage: String = "Checking default phone app status...",
     val lastResultNote: String? = null
@@ -57,6 +59,39 @@ class DefaultDialerRoleManager @Inject constructor(
         val updated = current.copy(lastResultNote = note)
         _roleState.value = updated
         return updated
+    }
+
+    fun onCallScreeningRoleResult(granted: Boolean): DefaultDialerRoleState {
+        val current = readCurrentState()
+        val note = when {
+            current.isCallScreeningHeld ->
+                "Caller ID & Spam Screening is now active for incoming SIM calls."
+            granted ->
+                "Caller ID & Spam Screening dialog closed; verify in Default Apps settings."
+            else ->
+                "Caller ID & Spam Screening request was declined."
+        }
+        val updated = current.copy(lastResultNote = note)
+        _roleState.value = updated
+        return updated
+    }
+
+    /**
+     * Returns an Intent to request Android's Caller ID & Spam App role (`ROLE_CALL_SCREENING`)
+     * so `CallRakshakCallScreeningService` runs automatically on incoming SIM calls.
+     */
+    fun createRequestCallScreeningRoleIntent(): Intent? {
+        val current = refreshStatus()
+        if (!current.isCallScreeningSupported || current.isCallScreeningHeld) {
+            return null
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roleManager = context.getSystemService<RoleManager>()
+            if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
+                return roleManager.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING)
+            }
+        }
+        return null
     }
 
     /**
@@ -135,17 +170,22 @@ class DefaultDialerRoleManager @Inject constructor(
             val heldByRoleManager = available && roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true
             val heldByTelecom = currentDefaultPkg == context.packageName
             val isDefault = heldByRoleManager || heldByTelecom
+            val screeningAvailable = roleManager?.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) == true
+            val screeningHeld = screeningAvailable && roleManager?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true
 
             val status = when {
                 !available -> "Default Phone role unavailable on this device"
                 isDefault && !fsiAllowed -> "Default Phone active • Allow full-screen call alerts"
-                isDefault -> "CallRakshak is the active Default Phone app"
+                isDefault && screeningHeld -> "Default Phone & Caller ID Spam Screening active"
+                isDefault -> "Default Phone active • Enable Caller ID & Spam Screening"
                 else -> "Not set as Default Phone app"
             }
             return DefaultDialerRoleState(
                 isRoleSupported = available,
                 isDefaultDialer = isDefault,
                 canUseFullScreenIntent = fsiAllowed,
+                isCallScreeningSupported = screeningAvailable,
+                isCallScreeningHeld = screeningHeld,
                 currentDefaultDialerPackage = currentDefaultPkg,
                 statusMessage = status
             )

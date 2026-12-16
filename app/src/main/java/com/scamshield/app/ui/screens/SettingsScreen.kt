@@ -56,6 +56,8 @@ fun SettingsScreen(
     defaultDialerRoleState: DefaultDialerRoleState = DefaultDialerRoleState(),
     onRequestDefaultDialerIntent: () -> Intent? = { null },
     onDefaultDialerRoleResult: (Boolean) -> Unit = {},
+    onRequestCallScreeningIntent: () -> Intent? = { null },
+    onCallScreeningRoleResult: (Boolean) -> Unit = {},
     onOpenDefaultAppsSettings: () -> Intent? = { null },
     onOpenFullScreenIntentSettings: () -> Intent? = { null },
     onOpenPrivacyCentre: () -> Unit = {},
@@ -68,6 +70,12 @@ fun SettingsScreen(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
         onDefaultDialerRoleResult(result.resultCode == Activity.RESULT_OK)
+    }
+
+    val screeningRoleLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        onCallScreeningRoleResult(result.resultCode == Activity.RESULT_OK)
     }
 
     if (showDialerRoleDialog) {
@@ -319,6 +327,28 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text("Set as Default Phone App")
+                        }
+                    }
+
+                    if (defaultDialerRoleState.isCallScreeningSupported && !defaultDialerRoleState.isCallScreeningHeld) {
+                        Button(
+                            onClick = {
+                                val intent = onRequestCallScreeningIntent()
+                                if (intent != null) {
+                                    runCatching { screeningRoleLauncher.launch(intent) }.onFailure {
+                                        onOpenDefaultAppsSettings()?.let { fallback ->
+                                            runCatching { context.startActivity(fallback) }
+                                        }
+                                    }
+                                } else {
+                                    onOpenDefaultAppsSettings()?.let { fallback ->
+                                        runCatching { context.startActivity(fallback) }
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Enable Caller ID & Spam Screening")
                         }
                     }
 

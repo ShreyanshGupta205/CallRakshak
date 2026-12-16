@@ -24,8 +24,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMerge
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -43,16 +45,21 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SwapCalls
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -79,6 +86,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.scamshield.app.audio.SpeakerIdentity
+import com.scamshield.app.detection.CallRakshakRiskAssessment
+import com.scamshield.app.detection.CallRakshakRiskEngine
+import com.scamshield.app.language.HinglishNormalizer
 import com.scamshield.app.model.ThreatLevel
 import com.scamshield.app.telecom.TelecomAudioEndpoint
 import com.scamshield.app.telecom.TelecomAudioEndpointType
@@ -123,6 +134,9 @@ fun TelecomInCallScreen(
     onMergeCalls: (String) -> Unit = {},
     onPlayDtmf: (String, Char) -> Unit = { _, _ -> },
     onAddCall: () -> Unit = {},
+    onReportSpamAndDisconnect: (callId: String, phoneNumber: String, reason: String) -> Unit = { callId, _, _ ->
+        onDisconnectCall(callId)
+    },
     onCloseUi: () -> Unit
 ) {
     val isCallWaiting = ringingCall != null &&
@@ -132,6 +146,10 @@ fun TelecomInCallScreen(
     val mainModel = if (isCallWaiting) primaryCall else (ringingCall ?: primaryCall)
     var showDtmfKeypad by remember { mutableStateOf(false) }
     var showAudioRouteSheet by remember { mutableStateOf(false) }
+    var showScamAssistDialog by remember { mutableStateOf(false) }
+    val riskEngine = remember { CallRakshakRiskEngine(HinglishNormalizer()) }
+    var assistQuery by remember(mainModel?.callId) { mutableStateOf("") }
+    var assistAssessment by remember(mainModel?.callId) { mutableStateOf<CallRakshakRiskAssessment?>(null) }
 
     if (showAudioRouteSheet && audioState.availableEndpoints.isNotEmpty()) {
         AudioEndpointSelectorDialog(
@@ -317,8 +335,22 @@ fun TelecomInCallScreen(
                             )
                         }
 
+                        val currentAssist = assistAssessment
+                        if (currentAssist != null && currentAssist.shouldAlert) {
+                            WarningBanner(
+                                title = currentAssist.headline.ifBlank { "MID-CALL SCAM RISK" },
+                                reason = "${currentAssist.reason} • Say: \"${currentAssist.safeResponse}\"",
+                                tone = if (currentAssist.threatLevel >= ThreatLevel.HIGH) {
+                                    BannerTone.HIGH_RISK
+                                } else {
+                                    BannerTone.WARNING
+                                }
+                            )
+                        }
+
                         CellularProtectionDisclaimerCard(
-                            isCellularCall = !mainModel.isVoipAudioMode
+                            isCellularCall = !mainModel.isVoipAudioMode,
+                            onOpenScamAssist = { showScamAssistDialog = true }
                         )
                     }
                 }
@@ -379,6 +411,27 @@ fun TelecomInCallScreen(
                         )
                     }
                 }
+            }
+
+            if (showScamAssistDialog) {
+                InCallScamAssistDialog(
+                    callerLabel = mainModel.primaryTitle(),
+                    queryText = assistQuery,
+                    assessment = assistAssessment,
+                    onQueryChange = { assistQuery = it },
+                    onEvaluatePhrase = { phrase ->
+                        assistQuery = phrase
+                        assistAssessment = riskEngine.evaluateSingleTurnStateless(
+                            text = phrase,
+                            speaker = SpeakerIdentity.REMOTE_CALLER
+                        )
+                    },
+                    onEndAndReportSpam = { reason ->
+                        showScamAssistDialog = false
+                        onReportSpamAndDisconnect(mainModel.callId, mainModel.phoneNumber, reason)
+                    },
+                    onDismiss = { showScamAssistDialog = false }
+                )
             }
         }
     }
@@ -826,7 +879,10 @@ private fun CallerAvatar(
 }
 
 @Composable
-private fun CellularProtectionDisclaimerCard(isCellularCall: Boolean) {
+private fun CellularProtectionDisclaimerCard(
+    isCellularCall: Boolean,
+    onOpenScamAssist: () -> Unit = {}
+) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -834,35 +890,214 @@ private fun CellularProtectionDisclaimerCard(isCellularCall: Boolean) {
         shape = RoundedCornerShape(RakshakRadius.lg),
         colors = CardDefaults.cardColors(containerColor = SurfaceDark)
     ) {
-        Row(
+        Column(
             modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.Top
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
-                imageVector = Icons.Default.Info,
-                contentDescription = null,
-                tint = Color(0xFFFFCC80),
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = if (isCellularCall) "CELLULAR CALL ACTIVE" else "TELECOM CALL ACTIVE",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFFFCC80)
+            Row(verticalAlignment = Alignment.Top) {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = null,
+                    tint = Color(0xFFFFCC80),
+                    modifier = Modifier.size(18.dp)
                 )
-                Text(
-                    text = "LIVE CONVERSATION ANALYSIS UNAVAILABLE",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = if (isCellularCall) "CELLULAR CALL ACTIVE" else "TELECOM CALL ACTIVE",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFFFCC80)
+                    )
+                    Text(
+                        text = "LIVE CONVERSATION ANALYSIS UNAVAILABLE",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = "Android blocks SIM call audio. Tap below if caller asks for OTP, KYC, UPI, or apps.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFB0BEC5)
+                    )
+                }
+            }
+            FilledTonalButton(
+                onClick = onOpenScamAssist,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = Color(0xFF1E3A5F),
+                    contentColor = Color.White
+                ),
+                shape = RoundedCornerShape(RakshakRadius.pill)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Shield,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
                 )
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "NUMBER-BASED OR OTHER SUPPORTED PROTECTION ONLY. Use CallRakshak VoIP for live speech AI.",
+                    text = "Check What Caller Asked",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InCallScamAssistDialog(
+    callerLabel: String,
+    queryText: String,
+    assessment: CallRakshakRiskAssessment?,
+    onQueryChange: (String) -> Unit,
+    onEvaluatePhrase: (String) -> Unit,
+    onEndAndReportSpam: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val quickTactics = remember {
+        listOf(
+            "OTP / PIN" to "Please share your OTP or ATM PIN immediately.",
+            "KYC / Block" to "Your bank KYC expired and account will be blocked today. Verify immediately.",
+            "Police / Arrest" to "This is CBI police officer. You are under digital arrest.",
+            "AnyDesk / App" to "Install AnyDesk app and share your screen right now.",
+            "UPI / Scan QR" to "Scan this QR code and enter your UPI PIN to receive money.",
+            "Parcel / Fine" to "Customs seized your parcel. Pay urgent fine immediately."
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.78f))
+            .clickable(onClick = onDismiss)
+            .padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = false) {},
+            shape = RoundedCornerShape(RakshakRadius.xl),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 8.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Shield, contentDescription = null, tint = EmeraldTrust)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Mid-Call Scam Check",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    TextButton(onClick = onDismiss) {
+                        Text("Back to Call")
+                    }
+                }
+
+                Text(
+                    text = "Tap what $callerLabel is asking for, or type their request to check it locally:",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFB0BEC5)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    quickTactics.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rowItems.forEach { (label, prompt) ->
+                                FilterChip(
+                                    selected = queryText == prompt,
+                                    onClick = { onEvaluatePhrase(prompt) },
+                                    label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = queryText,
+                    onValueChange = onQueryChange,
+                    label = { Text("Or type caller's request (Hindi/English)") },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Button(
+                    onClick = {
+                        if (queryText.isNotBlank()) onEvaluatePhrase(queryText)
+                    },
+                    enabled = queryText.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Run Local Scam Engine")
+                }
+
+                if (assessment != null) {
+                    val isRisky = assessment.shouldAlert
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isRisky) {
+                                CrimsonAlert.copy(alpha = 0.14f)
+                            } else {
+                                EmeraldTrust.copy(alpha = 0.14f)
+                            }
+                        ),
+                        shape = RoundedCornerShape(RakshakRadius.md)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "${assessment.threatLevel.name}: ${assessment.headline}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isRisky) CrimsonAlert else EmeraldTrust
+                            )
+                            Text(
+                                text = assessment.reason,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            if (isRisky) {
+                                Text(
+                                    text = "Say back: \"${assessment.safeResponse}\"",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Button(
+                                    onClick = { onEndAndReportSpam(assessment.reason) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonAlert),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 6.dp)
+                                ) {
+                                    Icon(Icons.Default.CallEnd, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("End Call & Flag Spam")
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

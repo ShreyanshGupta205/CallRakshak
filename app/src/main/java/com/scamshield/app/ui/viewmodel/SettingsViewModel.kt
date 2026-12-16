@@ -121,6 +121,13 @@ class SettingsViewModel @Inject constructor(
         defaultDialerRoleManager.onRoleRequestResult(granted)
     }
 
+    fun createRequestCallScreeningIntent(): Intent? =
+        defaultDialerRoleManager.createRequestCallScreeningRoleIntent()
+
+    fun onCallScreeningRoleResult(granted: Boolean) {
+        defaultDialerRoleManager.onCallScreeningRoleResult(granted)
+    }
+
     fun createDefaultAppsSettingsIntent(): Intent =
         defaultDialerRoleManager.createDefaultAppsSettingsIntent()
 

@@ -78,16 +78,27 @@ class IncomingCallerRiskEvaluator @Inject constructor(
             )
         }
 
-        val digits = rawNumber.filter(Char::isDigit)
+        val trimmed = rawNumber.trim()
+        val digits = trimmed.filter(Char::isDigit)
         val normalized10 = if (digits.startsWith("91") && digits.length >= 12) {
             digits.takeLast(10)
         } else {
             digits
         }
-        if (!isSavedContact && normalized10.startsWith("140") && normalized10.length == 10) {
+        // TRAI/RBI official 1600xx BFSI transactional caller IDs should not be marked as 140 spam.
+        val isOfficialBfsi1600 = normalized10.startsWith("1600")
+        if (!isSavedContact && !isOfficialBfsi1600 && normalized10.startsWith("140") && normalized10.length == 10) {
             return CallerRiskVerdict(
                 riskLevel = ThreatLevel.MEDIUM,
                 reason = "Commercial Telemarketer prefix (140 series).",
+                isVerifiedCallerId = verified
+            )
+        }
+
+        if (!isSavedContact && trimmed.startsWith("+") && !digits.startsWith("91") && digits.length >= 8) {
+            return CallerRiskVerdict(
+                riskLevel = ThreatLevel.MEDIUM,
+                reason = "Unsaved international number — stay cautious if asked for OTP, KYC, or threats.",
                 isVerifiedCallerId = verified
             )
         }

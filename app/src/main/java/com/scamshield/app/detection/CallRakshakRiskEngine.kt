@@ -254,7 +254,7 @@ class CallRakshakRiskEngine @Inject constructor(
         private const val HIGH_RISK_THRESHOLD = 0.62f
         private const val MEDIUM_RISK_THRESHOLD = 0.35f
         private val REQUEST_CUE_REGEX = Regex(
-            """\b(share|tell|give|read|send|enter|confirm|verify|provide|need|want|required|must)\b"""
+            """\b(share|tell|give|read|send|enter|confirm|verify|provide|need|want|required|must|ask|asking|demand|demanding|batao|bhejo)\b"""
         )
     }
 }

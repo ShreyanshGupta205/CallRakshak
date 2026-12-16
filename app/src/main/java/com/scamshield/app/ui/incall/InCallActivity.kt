@@ -13,12 +13,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.scamshield.app.MainActivity
+import com.scamshield.app.telecom.IncomingCallerRiskEvaluator
 import com.scamshield.app.telecom.TelecomCallRepository
 import com.scamshield.app.telecom.TelecomNotificationManager
 import com.scamshield.app.ui.theme.CallRakshakTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -34,6 +37,9 @@ class InCallActivity : ComponentActivity() {
     @Inject
     lateinit var telecomNotificationManager: TelecomNotificationManager
 
+    @Inject
+    lateinit var incomingCallerRiskEvaluator: IncomingCallerRiskEvaluator
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureLockScreenBehavior()
@@ -46,6 +52,7 @@ class InCallActivity : ComponentActivity() {
             val heldCall by telecomCallRepository.heldCall.collectAsState()
             val audioState by telecomCallRepository.audioState.collectAsState()
             val dtmfDigits by telecomCallRepository.dtmfDigits.collectAsState()
+            val activityScope = rememberCoroutineScope()
             var hasSeenCall by remember { mutableStateOf(calls.isNotEmpty()) }
 
             LaunchedEffect(calls) {
@@ -81,6 +88,14 @@ class InCallActivity : ComponentActivity() {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                         }
                         runCatching { startActivity(dialIntent) }
+                    },
+                    onReportSpamAndDisconnect = { callId, phoneNumber, reason ->
+                        telecomCallRepository.disconnectCall(callId)
+                        if (phoneNumber.isNotBlank()) {
+                            activityScope.launch {
+                                incomingCallerRiskEvaluator.reportNumberAsSpam(phoneNumber, reason)
+                            }
+                        }
                     },
                     onCloseUi = { finishAndRemoveTaskSafely() }
                 )

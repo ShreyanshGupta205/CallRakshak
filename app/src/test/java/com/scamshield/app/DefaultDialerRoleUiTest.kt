@@ -57,6 +57,8 @@ class DefaultDialerRoleUiTest {
                     defaultDialerRoleState = DefaultDialerRoleState(
                         isRoleSupported = true,
                         isDefaultDialer = false,
+                        isCallScreeningSupported = true,
+                        isCallScreeningHeld = false,
                         statusMessage = "Not set as Default Phone app"
                     )
                 )
@@ -64,6 +66,7 @@ class DefaultDialerRoleUiTest {
         }
 
         composeRule.onNodeWithText("Default Phone App").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Enable Caller ID & Spam Screening").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Open System Default Apps Settings").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Back").performClick()
     }

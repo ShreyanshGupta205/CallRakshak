@@ -1,5 +1,13 @@
 package com.scamshield.app.ui.viewmodel
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.scamshield.app.audio.SpeakerIdentity
@@ -9,11 +17,20 @@ import com.scamshield.app.detection.CallRakshakRiskEngine
 import com.scamshield.app.detection.CallRakshakScamCategory
 import com.scamshield.app.model.ScamType
 import com.scamshield.app.model.ThreatLevel
+import com.scamshield.app.service.AlertNotificationManager
+import com.scamshield.app.speech.OfflineSpeechBackend
+import com.scamshield.app.speech.VadSegmenter
+import com.scamshield.app.telecom.TelecomCallRepository
 import com.scamshield.app.ui.screens.ScamAlertUiModel
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -37,7 +54,12 @@ data class DemoModeUiState(
     val lastSafeResponse: String = "",
     val lastRecommendedAction: String = "",
     val matchedIndicators: List<String> = emptyList(),
-    val hasRunAnalysis: Boolean = false
+    val hasRunAnalysis: Boolean = false,
+    val isMicListening: Boolean = false,
+    val isMicProcessing: Boolean = false,
+    val micStatusMessage: String = "Speak into your microphone to test offline Whisper + Scam Engine on this phone.",
+    val micErrorMessage: String? = null,
+    val lastMicLatencyMs: Long? = null
 ) {
     companion object {
         const val DEFAULT_DEMO_TRANSCRIPT =
@@ -47,9 +69,17 @@ data class DemoModeUiState(
 
 @HiltViewModel
 class DemoModeViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val riskEngine: CallRakshakRiskEngine,
-    private val detectionDao: DetectionDao
+    private val detectionDao: DetectionDao,
+    private val speechBackend: OfflineSpeechBackend,
+    private val alertNotificationManager: AlertNotificationManager,
+    private val telecomCallRepository: TelecomCallRepository
 ) : ViewModel() {
+
+    private var micJob: Job? = null
+    @Volatile
+    private var stopRequested: Boolean = false
 
     val scenarios = listOf(
         DemoScenario(
@@ -102,7 +132,198 @@ class DemoModeViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(speaker = speaker)
     }
 
-    fun runLocalAnalysis(saveToHistory: Boolean = false) {
+    fun toggleLiveMicCheck() {
+        if (_uiState.value.isMicListening) {
+            stopLiveMicCheck()
+        } else {
+            startLiveMicCheck()
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun startLiveMicCheck() {
+        if (_uiState.value.isMicListening || _uiState.value.isMicProcessing) return
+        if (telecomCallRepository.hasCalls()) {
+            _uiState.update {
+                it.copy(micErrorMessage = "Finish your active SIM call before using the single-phone mic test.")
+            }
+            return
+        }
+        val micGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!micGranted) {
+            _uiState.update {
+                it.copy(micErrorMessage = "Microphone permission is required for Live Mic AI Check.")
+            }
+            return
+        }
+
+        stopRequested = false
+        _uiState.update {
+            it.copy(
+                isMicListening = true,
+                isMicProcessing = false,
+                micErrorMessage = null,
+                micStatusMessage = "Listening... speak a scam phrase like 'Share your OTP for KYC'"
+            )
+        }
+
+        micJob = viewModelScope.launch(Dispatchers.IO) {
+            val initResult = speechBackend.initialize()
+            if (initResult.isFailure) {
+                _uiState.update {
+                    it.copy(
+                        isMicListening = false,
+                        micErrorMessage = initResult.exceptionOrNull()?.message
+                            ?: "Offline Whisper model failed to initialize."
+                    )
+                }
+                return@launch
+            }
+
+            var vad: VadSegmenter? = null
+            var recorder: AudioRecord? = null
+            val rawShortBuf = ShortArray(1024)
+            val fallbackSamples = ArrayList<Float>(16_000 * 12)
+            val capturedSegments = mutableListOf<String>()
+
+            try {
+                vad = speechBackend.createVadSegmenter()
+                val minBuf = AudioRecord.getMinBufferSize(
+                    16_000,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT
+                ).coerceAtLeast(4096)
+
+                val rec = AudioRecord(
+                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                    16_000,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    minBuf * 2
+                )
+                recorder = rec
+                if (rec.state != AudioRecord.STATE_INITIALIZED) {
+                    _uiState.update {
+                        it.copy(
+                            isMicListening = false,
+                            micErrorMessage = "Could not open microphone audio stream."
+                        )
+                    }
+                    return@launch
+                }
+
+                rec.startRecording()
+                val startedMs = System.currentTimeMillis()
+                while (isActive && !stopRequested && System.currentTimeMillis() - startedMs < 15_000L) {
+                    val read = rec.read(rawShortBuf, 0, rawShortBuf.size)
+                    if (read <= 0) continue
+
+                    val floats = FloatArray(read) { idx -> rawShortBuf[idx] / 32768.0f }
+                    for (s in floats) {
+                        if (fallbackSamples.size < 16_000 * 12) fallbackSamples.add(s)
+                    }
+
+                    val vadSegments = vad.acceptSamples(floats)
+                    for (seg in vadSegments) {
+                        val decoded = speechBackend.transcribe(seg).getOrNull()
+                        val text = decoded?.text?.trim().orEmpty()
+                        if (text.isNotBlank()) {
+                            capturedSegments.add(text)
+                            val combined = capturedSegments.joinToString(" ")
+                            applyTranscribedText(combined, decoded?.inferenceLatencyMs)
+                        }
+                    }
+                }
+
+                _uiState.update {
+                    it.copy(
+                        isMicListening = false,
+                        isMicProcessing = true,
+                        micStatusMessage = "Running offline Whisper Tiny INT8..."
+                    )
+                }
+
+                val flushed = vad.flush()
+                for (seg in flushed) {
+                    val decoded = speechBackend.transcribe(seg).getOrNull()
+                    val text = decoded?.text?.trim().orEmpty()
+                    if (text.isNotBlank()) {
+                        capturedSegments.add(text)
+                    }
+                }
+
+                var finalLatencyMs: Long? = null
+                if (capturedSegments.isEmpty() && fallbackSamples.size >= 4_000) {
+                    val decoded = speechBackend.transcribe(fallbackSamples.toFloatArray()).getOrNull()
+                    val text = decoded?.text?.trim().orEmpty()
+                    finalLatencyMs = decoded?.inferenceLatencyMs
+                    if (text.isNotBlank()) {
+                        capturedSegments.add(text)
+                    }
+                }
+
+                val finalTranscript = capturedSegments.joinToString(" ").trim()
+                if (finalTranscript.isBlank()) {
+                    _uiState.update {
+                        it.copy(
+                            isMicListening = false,
+                            isMicProcessing = false,
+                            micStatusMessage = "No clear speech detected — speak closer to the mic and try again."
+                        )
+                    }
+                } else {
+                    applyTranscribedText(finalTranscript, finalLatencyMs)
+                    _uiState.update {
+                        it.copy(
+                            isMicListening = false,
+                            isMicProcessing = false,
+                            micStatusMessage = "Transcribed offline via Whisper Tiny INT8."
+                        )
+                    }
+                }
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        isMicListening = false,
+                        isMicProcessing = false,
+                        micErrorMessage = "Mic check error: ${t.message}"
+                    )
+                }
+            } finally {
+                fallbackSamples.clear()
+                rawShortBuf.fill(0)
+                runCatching { recorder?.stop() }
+                runCatching { recorder?.release() }
+                runCatching { vad?.release() }
+            }
+        }
+    }
+
+    fun stopLiveMicCheck() {
+        stopRequested = true
+    }
+
+    private fun applyTranscribedText(transcript: String, latencyMs: Long?) {
+        _uiState.update {
+            it.copy(
+                speaker = "CALLER",
+                transcriptInput = transcript,
+                lastMicLatencyMs = latencyMs ?: it.lastMicLatencyMs
+            )
+        }
+        runLocalAnalysis(saveToHistory = true, notifyOnRisk = true)
+    }
+
+    override fun onCleared() {
+        stopRequested = true
+        micJob?.cancel()
+        super.onCleared()
+    }
+
+    fun runLocalAnalysis(saveToHistory: Boolean = false, notifyOnRisk: Boolean = false) {
         val current = _uiState.value
         val speakerId = if (current.speaker == "USER") {
             SpeakerIdentity.LOCAL_USER
@@ -128,6 +349,15 @@ class DemoModeViewModel @Inject constructor(
             matchedIndicators = assessment.evidenceSignals,
             hasRunAnalysis = true
         )
+
+        if (notifyOnRisk && assessment.shouldAlert) {
+            alertNotificationManager.showLiveScamNotification(
+                headline = assessment.headline,
+                category = categoryName,
+                reason = assessment.reason,
+                level = assessment.threatLevel
+            )
+        }
 
         if (saveToHistory && assessment.shouldAlert) {
             val mappedScamType = when (assessment.primaryCategory) {

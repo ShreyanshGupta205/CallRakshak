@@ -84,6 +84,20 @@ class IncomingCallerRiskEvaluatorTest {
         )
         assertEquals(ThreatLevel.MEDIUM, restricted.riskLevel)
 
+        val officialBfsi1600 = evaluator.evaluateFromRecords(
+            rawNumber = "+911600123456",
+            detections = emptyList(),
+            isSavedContact = false
+        )
+        assertNull(officialBfsi1600.riskLevel)
+
+        val unsavedInternational = evaluator.evaluateFromRecords(
+            rawNumber = "+447700900123",
+            detections = emptyList(),
+            isSavedContact = false
+        )
+        assertEquals(ThreatLevel.MEDIUM, unsavedInternational.riskLevel)
+
         db.close()
     }
 
