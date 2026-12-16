@@ -23,14 +23,20 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.scamshield.app.audio.SpeakerIdentity
 import com.scamshield.app.calling.CallConnectionState
 import com.scamshield.app.calling.CallSessionState
 import com.scamshield.app.data.preferences.UserPreferencesRepository
 import com.scamshield.app.permission.PermissionManager
 import com.scamshield.app.service.CallMonitorService
+import com.scamshield.app.speech.SpeechEngineStatus
 import com.scamshield.app.ui.screens.ActiveCallScreen
 import com.scamshield.app.ui.screens.AudioDiagnosticsScreen
+import com.scamshield.app.ui.screens.CallTranscriptLine
 import com.scamshield.app.ui.screens.DashboardScreen
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.scamshield.app.ui.screens.DemoModeScreen
 import com.scamshield.app.ui.screens.DetectionDetailScreen
 import com.scamshield.app.ui.screens.HistoryScreen
@@ -109,13 +115,30 @@ fun ScamShieldApp(
     val startDestination = if (showOnboarding == true) Screen.Onboarding.route else Screen.Dashboard.route
     val callViewModel: CallViewModel = hiltViewModel()
     val callSession by callViewModel.sessionState.collectAsState()
+    val liveSegments by callViewModel.liveTranscripts.collectAsState()
+    val speechStatus by callViewModel.speechStatus.collectAsState()
     var lastCallParams by remember { mutableStateOf<StartCallParams?>(null) }
+
+    val transcriptLines = remember(liveSegments) {
+        val fmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+        liveSegments.map { seg ->
+            val prefix = if (seg.isPartial) "[partial] " else ""
+            CallTranscriptLine(
+                speaker = if (seg.speaker == SpeakerIdentity.REMOTE_CALLER) "CALLER" else "USER",
+                text = "$prefix${seg.text}",
+                timestampLabel = "${fmt.format(Date(seg.audioTimestampMs))} (${seg.inferenceLatencyMs}ms)",
+                isCaller = seg.speaker == SpeakerIdentity.REMOTE_CALLER
+            )
+        }
+    }
 
     CallRakshakNavHost(
         startDestination = startDestination,
         permissionManager = permissionManager,
         userPreferencesRepository = userPreferencesRepository,
         callSessionState = callSession,
+        transcriptLines = transcriptLines,
+        speechStatus = speechStatus,
         onCompleteOnboarding = { onStartProtection() },
         onJoinCall = { params ->
             lastCallParams = params
@@ -155,6 +178,8 @@ fun CallRakshakNavHost(
     permissionManager: PermissionManager? = null,
     userPreferencesRepository: UserPreferencesRepository? = null,
     callSessionState: CallSessionState? = null,
+    transcriptLines: List<CallTranscriptLine> = emptyList(),
+    speechStatus: SpeechEngineStatus = SpeechEngineStatus(),
     onCompleteOnboarding: () -> Unit = {},
     onJoinCall: (StartCallParams) -> Unit = {},
     onToggleMute: (() -> Unit)? = null,
@@ -258,6 +283,8 @@ fun CallRakshakNavHost(
                     roomId = roomId,
                     participantName = participantName,
                     sessionState = effectiveSession,
+                    transcriptLines = transcriptLines,
+                    speechStatus = speechStatus,
                     onToggleMute = {
                         if (onToggleMute != null) {
                             onToggleMute()

@@ -65,7 +65,7 @@ android {
 
     // Don't compress model files if bundled in assets
     androidResources {
-        noCompress += listOf("bin", "tflite")
+        noCompress += listOf("bin", "tflite", "onnx")
     }
 }
 
@@ -112,6 +112,9 @@ dependencies {
 
     // LiveKit Android SDK (WebRTC calling)
     implementation(libs.livekit.android)
+
+    // sherpa-onnx offline speech recognition & Silero VAD (Apache-2.0)
+    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
 
     // Testing
     testImplementation(libs.junit)

@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import com.scamshield.app.calling.CallConnectionState
 import com.scamshield.app.calling.CallSessionState
 import com.scamshield.app.model.ThreatLevel
+import com.scamshield.app.speech.SpeechEngineStatus
 import com.scamshield.app.ui.theme.DangerRed
 import com.scamshield.app.ui.theme.RakshakIndigo
 import com.scamshield.app.ui.theme.RakshakTeal
@@ -84,6 +85,7 @@ fun ActiveCallScreen(
         statusDetail = "Connected to $roomId"
     ),
     transcriptLines: List<CallTranscriptLine> = emptyList(),
+    speechStatus: SpeechEngineStatus = SpeechEngineStatus(),
     currentThreatLevel: ThreatLevel = ThreatLevel.SAFE,
     onToggleMute: () -> Unit = {},
     onToggleSpeaker: () -> Unit = {},
@@ -269,11 +271,27 @@ fun ActiveCallScreen(
                 }
             }
 
-            Text(
-                text = "Live Conversation Transcript",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
+            Column {
+                Text(
+                    text = "Live Conversation Transcript",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = speechStatus.activeModelName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            speechStatus.errorMessage?.let { err ->
+                Text(
+                    text = "ASR Error: $err",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DangerRed,
+                    fontWeight = FontWeight.Medium
+                )
+            }
 
             LazyColumn(
                 modifier = Modifier
