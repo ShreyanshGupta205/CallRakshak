@@ -1,132 +1,93 @@
-# Scam Shield
+# CallRakshak
 
-**100% On-Device AI Scam Call Protection for Android**
+**Real-Time On-Device Scam Call Protection for Two-Way LiveKit Calls (English, Hindi & Hinglish)**
 
-Protect elderly users from phone scams using Gemma 2B AI running entirely on-device. **No data ever leaves your phone.**
+CallRakshak transforms and extends the open-source [ScamShield](https://github.com/MuddySheep/scamshield) Android application (MIT License) with two-person **LiveKit WebRTC** calling, **independent dual-stream PCM capture**, **offline `sherpa-onnx` speech recognition** (`Silero VAD` + `Whisper Tiny INT8`), **local Hindi/English/Hinglish normalization**, and a **12-category speaker- and negation-aware scam risk engine**.
 
-## Quick Install (For Judges)
-
-### Option 1: Pre-built APK (Recommended)
-1. Download the APK from [Releases](../../releases)
-2. Transfer to your Android phone
-3. Enable "Install from unknown sources" when prompted
-4. Install and open Scam Shield
-5. Grant permissions when asked
-6. Make a test call and say scam phrases like "I'm from the IRS" or "buy gift cards"
-
-### Option 2: Build from Source
-```bash
-# Clone repository
-git clone https://github.com/YOUR_USERNAME/scamshield.git
-cd scamshield
-
-# Download Gemma 2B model (1.3GB)
-# From: https://www.kaggle.com/models/google/gemma/tfLite/gemma-2b-it-gpu-int4
-# Place in: gemma_model/src/main/assets/gemma-2b-it-gpu-int4.bin
-
-# Build the app bundle
-./gradlew bundleDebug
-
-# Generate universal APK
-java -jar bundletool.jar build-apks --bundle=app/build/outputs/bundle/debug/app-debug.aab --output=scamshield.apks --mode=universal
-
-# Extract and install
-unzip scamshield.apks -d output
-adb install output/universal.apk
-```
-
-## Features
-
-- **On-Device Gemma 2B AI** - Advanced scam detection using Google's Gemma LLM via MediaPipe
-- **Real-Time Speech Analysis** - Instant transcription and threat detection during calls
-- **Zero Internet Permission** - Impossible to send data anywhere
-- **Instant Alerts** - Full-screen warnings when scams detected
-- **Privacy First** - All processing on-device, audio never saved
-
-## How It Works
-
-```
-Phone Call → Microphone → Speech-to-Text → Gemma 2B Analysis → Scam Alert
-                         (all on-device)
-```
-
-1. **Listen**: Captures audio during unknown caller calls
-2. **Transcribe**: Converts speech to text using Android's SpeechRecognizer
-3. **Analyze**: Gemma 2B AI evaluates conversation for scam indicators
-4. **Alert**: Shows full-screen warning if threat detected
-
-## Scam Types Detected
-
-| Category | Example Phrases |
-|----------|----------------|
-| Tech Support | "Microsoft support", "virus on your computer" |
-| IRS/Government | "IRS calling", "warrant for your arrest" |
-| Gift Card Scams | "pay with gift cards", "wire transfer" |
-| Grandparent Scams | "grandson in jail", "need bail money" |
-| Remote Access | "install TeamViewer", "give me remote access" |
-
-## Tech Stack
-
-- **Kotlin** + Jetpack Compose (Material3)
-- **MediaPipe LLM Inference** - On-device Gemma 2B
-- **Android SpeechRecognizer** - On-device speech-to-text
-- **Hilt** - Dependency injection
-- **Room** - Local database
-- **Play AI Packs** - Bundle 1.3GB model in APK
-
-## Requirements
-
-- Android 8.0+ (API 26+)
-- ARM64 device recommended
-- 2GB+ RAM for AI inference
-- 1.5GB storage (with Gemma model)
-
-## Privacy Guarantee
-
-```
-NO INTERNET PERMISSION = NO DATA EXFILTRATION POSSIBLE
-```
-
-- Audio analyzed in real-time, immediately discarded
-- No servers, no cloud, no data transmission
-- Open source - verify the code yourself
-- All data deletable with one tap
-
-## Permissions Used
-
-| Permission | Purpose |
-|------------|---------|
-| RECORD_AUDIO | Listen for scam patterns (never saved) |
-| READ_PHONE_STATE | Detect when calls start/end |
-| READ_CONTACTS | Skip alerts for trusted contacts |
-| SYSTEM_ALERT_WINDOW | Show warning overlays |
-| POST_NOTIFICATIONS | Alert notifications |
-
-**NOT REQUESTED**: INTERNET, CAMERA, LOCATION
-
-## Project Structure
-
-```
-app/src/main/java/com/scamshield/app/
-├── detection/       # Scam detection engine + Gemma LLM
-├── service/         # Call monitoring foreground service
-├── stt/             # Speech-to-text processing
-├── ui/              # Compose UI screens
-└── ml/              # Model management
-
-gemma_model/         # AI Pack for Gemma 2B model
-```
-
-## License
-
-MIT License - See [LICENSE](LICENSE)
-
-## Acknowledgments
-
-- [Google Gemma](https://ai.google.dev/gemma) - Open-source LLM
-- [MediaPipe](https://developers.google.com/mediapipe) - On-device ML inference
-- [Arm AI Hackathon](https://arm.devpost.com/) - Hackathon host
+> **Scope & Honesty Note:** CallRakshak monitors **its own LiveKit WebRTC calls** where both local microphone audio and remote incoming WebRTC audio are accessible independently. It does **not** claim to intercept or monitor ordinary cellular carrier calls.
 
 ---
 
-**When in doubt, hang up! Scam Shield has your back.**
+## System Architecture
+
+```mermaid
+flowchart LR
+    A["Local Mic (Stream A)"] -->|AudioProcessorInterface capturePostProcessor| Q1["Bounded RAM Queue A (16 kHz Mono)"]
+    B["Remote WebRTC Audio (Stream B)"] -->|AudioProcessorInterface renderPreProcessor| Q2["Bounded RAM Queue B (16 kHz Mono)"]
+    Q1 --> V1["Silero VAD + sherpa-onnx Whisper Tiny INT8 (USER)"]
+    Q2 --> V2["Silero VAD + sherpa-onnx Whisper Tiny INT8 (CALLER)"]
+    V1 --> N["Local HinglishNormalizer (Devanagari / Roman Hindi / English)"]
+    V2 --> N
+    N --> E["CallRakshakRiskEngine (12 Scam Categories, Speaker & Negation Aware)"]
+    E --> C["RealTimeProtectionCoordinator"]
+    C --> UI["ScamAlertScreen / ActiveCall Banner + Haptics + Metadata-Only Room DB"]
+```
+
+Detailed module breakdown: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+---
+
+## Key Features
+
+- **Two-Way LiveKit Calling (`io.livekit:livekit-android:2.32.0`):** Room creation/joining, local Python token service (`server/token_server.py`), microphone publish, remote audio subscribe, mute/unmute, speakerphone, reconnect handling, and optional client-side E2EE (`BaseKeyProvider` / `E2EEOptions`).
+- **Independent Dual-Stream PCM Capture:** Captures `Stream A` (local mic) via `capturePostProcessor` and `Stream B` (remote WebRTC render audio) via `renderPreProcessor`, resampling to `16 kHz` mono into bounded drop-oldest RAM queues (`BoundedAudioQueue`).
+- **100% Offline Speech Recognition (`sherpa-onnx 2.0.4`):** Bundled `silero_vad.int8.onnx` (0.21 MB) + `whisper-tiny` INT8 (`tiny-encoder.int8.onnx` 12.9 MB, `tiny-decoder.int8.onnx` 89.9 MB, `tiny-tokens.txt` 0.82 MB) running completely on-device with zero cloud STT calls.
+- **Hindi, English & Hinglish Normalization:** Maps Devanagari Hindi, Roman Hindi, and English expressions (e.g., *"आपका अकाउंट ब्लॉक हो जाएगा"*, *"Aapka account block ho jayega"*, *"Your account will be blocked"*) to shared concepts while preserving original transcripts, speaker identity, and negations (including Hindi SOV order such as *"OTP kisi ko mat batana"*).
+- **12-Category Context-Aware Risk Engine:** Detects OTP requests, PIN/password requests, bank impersonation, police impersonation, digital arrest threats, false urgency, courier/customs impersonation, screen-sharing instructions, remote-access app requests, suspicious UPI payments, QR-code payment manipulation, and threats/intimidation.
+- **Privacy Centre & Security Audit:** Verifies zero audio/transcript persistence, enforces `wss://`/`https://` in release builds, and accurately documents what LiveKit SFU/TURN signalling vs. E2EE media observes.
+
+---
+
+## Setup & Installation
+
+### 1. Build & Install the Android APK
+
+Prerequisites: JDK 17/21 and Android SDK (API 36, Build-Tools 35/36, Platform-Tools).
+
+```powershell
+# Build debug APK and run all unit/UI tests
+.\gradlew.bat testDebugUnitTest assembleDebug
+
+# Install on connected Android 8.0+ (API 26+) device
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+### 2. Start Self-Hosted LiveKit & Local Token Server (For Two-Device Live Calls)
+
+```powershell
+# Terminal 1: Start local LiveKit SFU (requires Docker)
+cd server
+docker compose up
+
+# Terminal 2: Start local Python token server (uses Python stdlib only)
+$env:LIVEKIT_WS_URL = "ws://<YOUR_PC_LAN_IP>:7880"
+python token_server.py
+```
+
+On two Android phones on the same Wi-Fi, open **CallRakshak -> Start / Join Protected Call -> Self-Hosted Server & E2EE Options**:
+- **LiveKit WebSocket URL:** `ws://<YOUR_PC_LAN_IP>:7880`
+- **Local Token Server URL:** `http://<YOUR_PC_LAN_IP>:8080`
+- Enter the same **Room Name** (and optional shared **E2EE Passphrase**) on both phones.
+
+---
+
+## Testing & Benchmark Summary
+
+See [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md) and [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md) for full details:
+- **Android Automated Suite:** 25/25 unit, Robolectric Compose UI, audio pipeline, privacy auditor, and dataset benchmark tests passing; `assembleDebug` and `compileDebugAndroidTestKotlin` passing.
+- **Python Token Server Suite:** 2/2 tests passing (`server/test_token_server.py`).
+- **22-Call Synthetic Audio Benchmark (`sherpa-onnx` Whisper Tiny INT8 + Risk Engine):**
+  - ASR init: `733.7 ms`; ASR latency: avg `767.8 ms`, max `1014.3 ms`
+  - Risk engine latency: avg `2.14 ms`
+  - Clean transcript accuracy: `22/22` (`100.0%`, `0` FP, `0` FN)
+  - Noisy SAPI-to-Whisper ASR accuracy: `21/22` (`95.5%`, `0` FP, `1` FN on US-English TTS mispronunciation of pure Roman Hindi)
+
+---
+
+## Open-Source Attributions & Licenses
+
+- **ScamShield** (`MuddySheep/scamshield`) — MIT License ([LICENSE](LICENSE))
+- **LiveKit Android SDK** (`livekit/client-sdk-android`) — Apache-2.0 License
+- **sherpa-onnx** (`k2-fsa/sherpa-onnx`) — Apache-2.0 License
+- **OpenAI Whisper Tiny (ONNX INT8 via sherpa-onnx)** — MIT License
+- **Silero VAD (`silero_vad.int8.onnx`)** — MIT License
