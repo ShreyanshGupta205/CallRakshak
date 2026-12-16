@@ -643,10 +643,10 @@ export const stackLayers: StackLayer[] = [
     ),
     card: callRakshakCards[2],
     highlights: [
-      "Registers cleanly as the system Phone app via RoleManager.ROLE_DIALER.",
-      "Drives incoming, ongoing, hold, mute, and audio-route UX through Android InCallService.",
-      "Reads device CallLog and ContactsContract locally with runtime permissions—zero fabricated data.",
-      "Honest boundary: standard cellular SIM calls do not capture or transcribe carrier audio.",
+      "Registers cleanly as the Default Phone app (ROLE_DIALER) and Caller ID & Spam app (ROLE_CALL_SCREENING).",
+      "Drives incoming, ongoing, hold, mute, DTMF, and audio-route UX through Android InCallService.",
+      "Screens SIM callers locally via Room spam reports, carrier STIR/SHAKEN, Restricted ID, and 140xx/1600xx rules.",
+      "Includes Mid-Call Scam Check ('Check What Caller Asked' -> End Call & Flag Spam) without capturing SIM audio.",
     ],
   },
   {
@@ -667,9 +667,9 @@ export const stackLayers: StackLayer[] = [
     card: callRakshakCards[12],
     highlights: [
       "Powers CallRakshak VoIP calls with distinct LOCAL (USER) and REMOTE (CALLER) audio pipelines.",
-      "Normalizes incoming remote speech into 16 kHz mono PCM streams in bounded memory buffers.",
+      "Decodes WebRTC Float32 & split-band audio into 16 kHz mono PCM streams in bounded memory buffers.",
       "Separates caller speech from your own voice before speech recognition and risk scoring.",
-      "Live end-to-end two-stream behavior is validated across two physical Android devices.",
+      "Triggers real-time banners, sound/haptics, and heads-up Android notifications on scam triggers.",
     ],
   },
   {
@@ -688,10 +688,10 @@ export const stackLayers: StackLayer[] = [
     ),
     card: callRakshakCards[10],
     highlights: [
-      "Runs quantized Whisper Tiny INT8 speech recognition completely on the Android device.",
+      "Runs quantized Whisper Tiny INT8 speech recognition completely offline on Android 8.0–16 (incl. Android 12).",
       "Uses Silero VAD to gate voice activity so idle silence is ignored and RAM remains bounded.",
-      "No audio chunks or call transcripts leave the device to a cloud ASR or cloud LLM.",
-      "Zero permanent audio or transcript storage by default.",
+      "Supports single-phone Live Mic AI Check in Demo Mode as well as live two-way LiveKit VoIP calls.",
+      "Zero audio chunks or call transcripts leave the device to a cloud ASR or cloud LLM.",
     ],
   },
   {

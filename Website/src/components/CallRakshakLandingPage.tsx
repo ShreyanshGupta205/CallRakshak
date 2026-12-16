@@ -31,10 +31,12 @@ import {
   type CallRakshakCard,
   type StackLayer,
 } from "../data/callrakshakCards";
+import { DEMO_SAMPLES, analyzeHinglishSample } from "../data/hinglishDemoEngine";
 
 gsap.registerPlugin(useGSAP, ScrollTrigger, DrawSVGPlugin, MotionPathPlugin);
 
 const REPO_URL = "https://github.com/ShreyanshGupta205/CallRakshak";
+const RELEASES_URL = "https://github.com/ShreyanshGupta205/CallRakshak/releases/tag/v1.0.0";
 const DOWNLOAD_URL = "https://github.com/ShreyanshGupta205/CallRakshak/releases/download/v1.0.0/app-debug.apk";
 
 function GithubIcon() {
@@ -164,13 +166,13 @@ export function CallRakshakLandingPage() {
     {
       title: "Genuine Android dialer.",
       description:
-        "Full SIM call management through Android Telecom—dial pad, incoming and ongoing controls, contacts, and real call history.",
+        "Full SIM calling via Android Telecom (ROLE_DIALER + ROLE_CALL_SCREENING): local spam & STIR/SHAKEN screening, 140xx/1600xx rules, and Mid-Call Scam Check.",
       icon: Phone,
     },
     {
-      title: "On-device VoIP shield.",
+      title: "On-device VoIP & Mic AI.",
       description:
-        "LiveKit VoIP calls process local and remote audio separately with offline Whisper Tiny INT8, Silero VAD, and a 12-category Hinglish risk engine.",
+        "LiveKit VoIP calls & single-phone Live Mic AI Check run offline Whisper Tiny INT8, Silero VAD, and our 12-category Hinglish engine with zero cloud uploads.",
       icon: ShieldAlert,
     },
     {
@@ -206,6 +208,8 @@ export function CallRakshakLandingPage() {
   const [motionPaused, setMotionPaused] = useState(false);
   const [saved, setSaved] = useState(false);
   const [fullFrame, setFullFrame] = useState(false);
+  const [demoInput, setDemoInput] = useState(DEMO_SAMPLES[0].text);
+  const demoResult = analyzeHinglishSample(demoInput);
 
   const root = useRef<HTMLDivElement>(null);
   const hero = useRef<HTMLElement>(null);
@@ -644,6 +648,7 @@ export function CallRakshakLandingPage() {
             width={card.width}
             height={card.height}
             loading="lazy"
+            decoding="async"
           />
           <span className="daytake-photo-badge daytake-category-badge">
             <Icon aria-hidden="true" />
@@ -676,6 +681,7 @@ export function CallRakshakLandingPage() {
           <a href="#about">Modes</a>
           <a href="#library">Screens</a>
           <a href="#portraits">Stack</a>
+          <a href="#try-engine">Try AI</a>
         </nav>
         <div className="daytake-header-actions">
           <a
@@ -708,6 +714,7 @@ export function CallRakshakLandingPage() {
                             width="358"
                             height="358"
                             className="daytake-mosaic-tile"
+                            decoding="async"
                             fetchPriority={index === 1 && copy === 0 ? "high" : "auto"}
                           />
                         ))}
@@ -736,6 +743,12 @@ export function CallRakshakLandingPage() {
             >
               Download Now <Download aria-hidden="true" />
             </a>
+            <p className="daytake-download-meta">
+              v1.0.0 APK · 324.66 MB (bundled Whisper Tiny INT8) · Android 8.0–16 ·{" "}
+              <a href={RELEASES_URL} target="_blank" rel="noopener noreferrer">
+                Release notes &amp; install guide
+              </a>
+            </p>
             <div className="daytake-counter">
               <span className="daytake-counter-icon">
                 <ShieldAlert aria-hidden="true" />
@@ -1054,6 +1067,59 @@ export function CallRakshakLandingPage() {
             Inspect the Kotlin codebase on GitHub <ArrowUpRight aria-hidden="true" />
           </a>
         </section>
+
+        <section className="daytake-sandbox daytake-wrap" id="try-engine" aria-labelledby="try-engine-title">
+          <div className="daytake-sandbox-head">
+            <h2 id="try-engine-title">
+              Test the 12-category <span>Hinglish engine.</span>
+            </h2>
+            <p>
+              Browser preview of CallRakshak&apos;s speaker-aware, negation-safe local scorer—no text leaves this page.
+            </p>
+          </div>
+          <div className="daytake-sandbox-card">
+            <div className="daytake-sandbox-chips" role="group" aria-label="Sample scam and safe phrases">
+              {DEMO_SAMPLES.map((sample) => (
+                <button
+                  key={sample.id}
+                  type="button"
+                  className={"daytake-sandbox-chip" + (demoInput === sample.text ? " is-active" : "")}
+                  onClick={() => setDemoInput(sample.text)}
+                >
+                  {sample.label}
+                </button>
+              ))}
+            </div>
+            <label className="preview-visually-hidden" htmlFor="callrakshak-demo-input">
+              Caller phrase in Hindi, English, or Hinglish
+            </label>
+            <textarea
+              id="callrakshak-demo-input"
+              className="daytake-sandbox-input"
+              rows={3}
+              value={demoInput}
+              onChange={(event) => setDemoInput(event.target.value)}
+              placeholder="Type a caller phrase in Hindi, English, or Hinglish (e.g., 'Please share your OTP for KYC')..."
+            />
+            <div className={"daytake-sandbox-result is-" + demoResult.level.toLowerCase()} aria-live="polite">
+              <div className="daytake-sandbox-result-top">
+                <span className="daytake-sandbox-badge">{demoResult.level} RISK</span>
+                <strong>{demoResult.headline}</strong>
+              </div>
+              <p>{demoResult.reason}</p>
+              <p className="daytake-sandbox-reply">
+                <strong>Safe reply:</strong> &ldquo;{demoResult.safeResponse}&rdquo;
+              </p>
+              {demoResult.indicators.length > 0 && (
+                <div className="daytake-sandbox-tags">
+                  {demoResult.indicators.map((tag) => (
+                    <span key={tag}>{tag}</span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
       </main>
       <footer className="daytake-footer daytake-wrap">
         <div>
@@ -1067,6 +1133,7 @@ export function CallRakshakLandingPage() {
           <a href="#about">Modes</a>
           <a href="#library">Screens</a>
           <a href="#portraits">Stack</a>
+          <a href="#try-engine">Try AI</a>
           <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
             GitHub
           </a>
@@ -1162,48 +1229,47 @@ export function CallRakshakLandingPage() {
                 <h3>Android Telecom Default Dialer</h3>
                 <ul className="daytake-mode-list">
                   <li>
-                    Registered as default Phone app via <code>RoleManager.ROLE_DIALER</code> and{" "}
-                    <code>InCallService</code>.
+                    Registered as default Phone &amp; Caller ID app via <code>RoleManager.ROLE_DIALER</code>{" "}
+                    and <code>ROLE_CALL_SCREENING</code>.
                   </li>
                   <li>
-                    Manages genuine SIM calls: dial pad, incoming/ongoing call controls,{" "}
-                    <code>ContactsContract</code>, and device <code>CallLog</code>.
+                    Screens incoming numbers locally using Room reports, STIR/SHAKEN status, Restricted ID,
+                    and <code>140xx</code>/<code>1600xx</code> checks.
                   </li>
                   <li>
-                    User-initiated Share-to-Scan lets you inspect suspicious messages or links
-                    offline.
+                    Includes Mid-Call <strong>&ldquo;Check What Caller Asked&rdquo;</strong> assist (1-tap{" "}
+                    <em>End Call &amp; Flag Spam</em>) plus offline Share-to-Scan for SMS and URLs.
                   </li>
                 </ul>
                 <div className="daytake-mode-boundary">
-                  <strong>Platform boundary:</strong> Standard SIM mode does not record carrier
-                  calls, capture raw two-way cellular audio, or run live AI transcription on
-                  ordinary cellular calls.
+                  <strong>Platform boundary:</strong> Android blocks <code>CAPTURE_AUDIO_OUTPUT</code> for
+                  ordinary apps—standard SIM mode never captures raw two-way carrier audio.
                 </div>
               </section>
 
               <section className="daytake-mode-panel is-voip" aria-label="CallRakshak VoIP Mode">
                 <span className="daytake-mode-pill">
-                  <ShieldCheck size={12} aria-hidden="true" /> CallRakshak VoIP Mode
+                  <ShieldCheck size={12} aria-hidden="true" /> CallRakshak VoIP &amp; Mic AI
                 </span>
                 <h3>LiveKit + On-Device Speech Safety</h3>
                 <ul className="daytake-mode-list">
                   <li>
-                    Powered by LiveKit with isolated local (<code>USER</code>) and remote (
-                    <code>CALLER</code>) 16 kHz mono PCM streams.
+                    LiveKit decodes Float32 &amp; split-band audio into isolated local (<code>USER</code>) and
+                    remote (<code>CALLER</code>) 16 kHz mono PCM streams.
                   </li>
                   <li>
                     Offline <code>sherpa-onnx</code> pipeline (<code>Whisper Tiny INT8</code> +{" "}
-                    <code>Silero VAD</code>) scores 12 Hindi, English, and Hinglish risk categories.
+                    <code>Silero VAD</code>) scores 12 Hindi, English, and Hinglish risk categories and fires
+                    heads-up notifications.
                   </li>
                   <li>
-                    Bounded volatile RAM buffers—zero permanent audio/transcript storage and zero
-                    cloud ASR or LLM calls.
+                    Includes a single-phone <strong>Live Mic AI Check</strong> inside Demo Mode for quick
+                    offline voice verification (separate from cellular SIM calls).
                   </li>
                 </ul>
                 <div className="daytake-mode-boundary">
-                  <strong>Validation note:</strong> Real-time two-stream scam warning behavior is
-                  designed for CallRakshak LiveKit VoIP calls (subject to physical two-device
-                  validation).
+                  <strong>Privacy &amp; RAM guarantee:</strong> Bounded volatile RAM buffers—zero permanent
+                  audio/transcript storage and zero cloud ASR or LLM uploads.
                 </div>
               </section>
             </div>
