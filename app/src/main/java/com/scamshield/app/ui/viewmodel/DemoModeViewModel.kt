@@ -2,10 +2,12 @@ package com.scamshield.app.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.scamshield.app.audio.SpeakerIdentity
 import com.scamshield.app.data.local.DetectionDao
 import com.scamshield.app.data.local.DetectionEntity
-import com.scamshield.app.detection.PatternMatcher
-import com.scamshield.app.detection.ThreatClassifier
+import com.scamshield.app.detection.CallRakshakRiskEngine
+import com.scamshield.app.detection.CallRakshakScamCategory
+import com.scamshield.app.model.ScamType
 import com.scamshield.app.model.ThreatLevel
 import com.scamshield.app.ui.screens.ScamAlertUiModel
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -30,51 +32,53 @@ data class DemoModeUiState(
     val lastScore: Float = 0f,
     val lastThreatLevel: ThreatLevel = ThreatLevel.SAFE,
     val lastCategory: String = "Not analyzed yet",
-    val lastReason: String = "Run analysis to evaluate this sample locally using PatternMatcher.",
+    val lastHeadline: String = "",
+    val lastReason: String = "Run analysis to evaluate this sample locally using CallRakshakRiskEngine.",
+    val lastSafeResponse: String = "",
+    val lastRecommendedAction: String = "",
     val matchedIndicators: List<String> = emptyList(),
     val hasRunAnalysis: Boolean = false
 ) {
     companion object {
         const val DEFAULT_DEMO_TRANSCRIPT =
-            "Calling from your bank. Your account will be suspended today. Please verify your account number and read the PIN code back to me immediately."
+            "Calling from your bank. Aapka account block ho jayega today. Please share your OTP immediately."
     }
 }
 
 @HiltViewModel
 class DemoModeViewModel @Inject constructor(
-    private val patternMatcher: PatternMatcher,
-    private val threatClassifier: ThreatClassifier,
+    private val riskEngine: CallRakshakRiskEngine,
     private val detectionDao: DetectionDao
 ) : ViewModel() {
 
     val scenarios = listOf(
         DemoScenario(
             id = "bank_otp",
-            title = "Bank Impersonation",
-            subtitle = "Account freeze + PIN/code request",
+            title = "Demo A: Bank OTP Scam",
+            subtitle = "Bank impersonation + Hinglish OTP request",
             speaker = "CALLER",
             transcript = DemoModeUiState.DEFAULT_DEMO_TRANSCRIPT
         ),
         DemoScenario(
-            id = "remote_access",
-            title = "Remote Access Scam",
-            subtitle = "Tech support + TeamViewer/AnyDesk",
+            id = "digital_arrest",
+            title = "Demo B: Digital Arrest & AnyDesk",
+            subtitle = "Hindi-English police threat + remote access",
             speaker = "CALLER",
-            transcript = "This is Microsoft tech support. Your computer is infected with a virus. Download TeamViewer immediately so I can access your device."
+            transcript = "This is CBI police officer. You are under digital arrest. Download AnyDesk app aur screen share karo immediately, kisi ko mat batana."
         ),
         DemoScenario(
-            id = "arrest_threat",
-            title = "Arrest & Secrecy Threat",
-            subtitle = "Urgent warrant + gift card demand",
+            id = "safe_reminder",
+            title = "Demo C: Normal Bank Reminder",
+            subtitle = "Legitimate call warning never to share OTP",
             speaker = "CALLER",
-            transcript = "Officer Miller calling. There is an arrest warrant today. Buy gift cards right away and do not tell anyone."
+            transcript = "Hello, your monthly loan EMI payment reminder is tomorrow. Never tell anyone your OTP or PIN."
         ),
         DemoScenario(
-            id = "safe_call",
-            title = "Legitimate Conversation",
-            subtitle = "Normal family check-in",
+            id = "qr_upi",
+            title = "UPI / QR Refund Manipulation",
+            subtitle = "Asks to scan QR to receive money",
             speaker = "CALLER",
-            transcript = "Hi, I reached home safely. Let us have dinner at 8 PM tonight."
+            transcript = "Scan this QR code and enter your UPI PIN to receive your cashback refund."
         )
     )
 
@@ -100,37 +104,56 @@ class DemoModeViewModel @Inject constructor(
 
     fun runLocalAnalysis(saveToHistory: Boolean = false) {
         val current = _uiState.value
-        val result = patternMatcher.analyze(current.transcriptInput)
-        val level = threatClassifier.scoreToLevel(result.score)
-        val scamType = patternMatcher.detectScamType(current.transcriptInput)
-        val reason = if (result.matchedPatterns.isEmpty()) {
-            "No baseline scam phrases matched in this demo input."
+        val speakerId = if (current.speaker == "USER") {
+            SpeakerIdentity.LOCAL_USER
         } else {
-            patternMatcher.getExplanation(result)
+            SpeakerIdentity.REMOTE_CALLER
         }
-        val indicators = result.matchedPatterns.map { it.pattern }.distinct()
+
+        val assessment = riskEngine.evaluateSingleTurnStateless(
+            text = current.transcriptInput,
+            speaker = speakerId
+        )
+
+        val categoryName = assessment.primaryCategory?.displayName ?: "Safe / No Threat"
 
         _uiState.value = current.copy(
-            lastScore = result.score,
-            lastThreatLevel = level,
-            lastCategory = scamType.displayName,
-            lastReason = reason,
-            matchedIndicators = indicators,
+            lastScore = assessment.score,
+            lastThreatLevel = assessment.threatLevel,
+            lastCategory = categoryName,
+            lastHeadline = assessment.headline,
+            lastReason = assessment.reason,
+            lastSafeResponse = assessment.safeResponse,
+            lastRecommendedAction = assessment.recommendedAction,
+            matchedIndicators = assessment.evidenceSignals,
             hasRunAnalysis = true
         )
 
-        if (saveToHistory && level >= ThreatLevel.MEDIUM) {
+        if (saveToHistory && assessment.shouldAlert) {
+            val mappedScamType = when (assessment.primaryCategory) {
+                CallRakshakScamCategory.BANK_IMPERSONATION,
+                CallRakshakScamCategory.OTP_REQUEST,
+                CallRakshakScamCategory.PIN_PASSWORD_REQUEST,
+                CallRakshakScamCategory.SUSPICIOUS_UPI,
+                CallRakshakScamCategory.QR_MANIPULATION -> ScamType.BANK_FRAUD
+                CallRakshakScamCategory.SCREEN_SHARING,
+                CallRakshakScamCategory.REMOTE_ACCESS_APP -> ScamType.TECH_SUPPORT
+                CallRakshakScamCategory.POLICE_IMPERSONATION,
+                CallRakshakScamCategory.DIGITAL_ARREST,
+                CallRakshakScamCategory.THREATS_INTIMIDATION -> ScamType.IRS_TAX
+                else -> ScamType.UNKNOWN
+            }
             viewModelScope.launch {
                 detectionDao.insert(
                     DetectionEntity(
                         phoneNumber = "Demo (${current.speaker})",
                         timestamp = System.currentTimeMillis(),
-                        threatLevel = level.name,
-                        scamType = scamType.name,
-                        confidenceScore = result.score,
+                        threatLevel = assessment.threatLevel.name,
+                        scamType = mappedScamType.name,
+                        confidenceScore = assessment.score,
                         transcript = "",
-                        llmAnalysis = reason,
-                        detectedPatterns = indicators.joinToString("|||"),
+                        llmAnalysis = assessment.reason,
+                        detectedPatterns = assessment.evidenceSignals.joinToString("|||"),
                         callDurationSeconds = 15,
                         wasBlocked = false
                     )
@@ -143,16 +166,16 @@ class DemoModeViewModel @Inject constructor(
         val s = _uiState.value
         return ScamAlertUiModel(
             riskLevel = s.lastThreatLevel,
-            headline = if (s.lastThreatLevel >= ThreatLevel.HIGH) {
-                "LIKELY SCAM DETECTED!"
-            } else {
-                "STAY CAUTIOUS"
-            },
+            headline = s.lastHeadline.ifBlank { "SCAM RISK DETECTED" },
             speakerLabel = s.speaker,
             scamCategory = s.lastCategory,
             reason = s.lastReason,
-            safeResponse = "Do not share confidential details or install unknown apps. Verify independently.",
-            recommendedAction = threatClassifier.getLevelMessage(s.lastThreatLevel, null),
+            safeResponse = s.lastSafeResponse.ifBlank {
+                "Do not share confidential details or install unknown apps."
+            },
+            recommendedAction = s.lastRecommendedAction.ifBlank {
+                "Disconnect and verify independently."
+            },
             indicators = s.matchedIndicators,
             timestampMs = System.currentTimeMillis(),
             isDemoPreview = true
