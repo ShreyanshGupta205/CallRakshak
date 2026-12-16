@@ -31,7 +31,6 @@ import {
   type CallRakshakCard,
   type StackLayer,
 } from "../data/callrakshakCards";
-import { DEMO_SAMPLES, analyzeHinglishSample } from "../data/hinglishDemoEngine";
 
 gsap.registerPlugin(useGSAP, ScrollTrigger, DrawSVGPlugin, MotionPathPlugin);
 
@@ -208,8 +207,6 @@ export function CallRakshakLandingPage() {
   const [motionPaused, setMotionPaused] = useState(false);
   const [saved, setSaved] = useState(false);
   const [fullFrame, setFullFrame] = useState(false);
-  const [demoInput, setDemoInput] = useState(DEMO_SAMPLES[0].text);
-  const demoResult = analyzeHinglishSample(demoInput);
 
   const root = useRef<HTMLDivElement>(null);
   const hero = useRef<HTMLElement>(null);
@@ -681,7 +678,6 @@ export function CallRakshakLandingPage() {
           <a href="#about">Modes</a>
           <a href="#library">Screens</a>
           <a href="#portraits">Stack</a>
-          <a href="#try-engine">Try AI</a>
         </nav>
         <div className="daytake-header-actions">
           <a
@@ -1061,59 +1057,6 @@ export function CallRakshakLandingPage() {
             Inspect the Kotlin codebase on GitHub <ArrowUpRight aria-hidden="true" />
           </a>
         </section>
-
-        <section className="daytake-sandbox daytake-wrap" id="try-engine" aria-labelledby="try-engine-title">
-          <div className="daytake-sandbox-head">
-            <h2 id="try-engine-title">
-              Test the 12-category <span>Hinglish engine.</span>
-            </h2>
-            <p>
-              Browser preview of CallRakshak&apos;s speaker-aware, negation-safe local scorer—no text leaves this page.
-            </p>
-          </div>
-          <div className="daytake-sandbox-card">
-            <div className="daytake-sandbox-chips" role="group" aria-label="Sample scam and safe phrases">
-              {DEMO_SAMPLES.map((sample) => (
-                <button
-                  key={sample.id}
-                  type="button"
-                  className={"daytake-sandbox-chip" + (demoInput === sample.text ? " is-active" : "")}
-                  onClick={() => setDemoInput(sample.text)}
-                >
-                  {sample.label}
-                </button>
-              ))}
-            </div>
-            <label className="preview-visually-hidden" htmlFor="callrakshak-demo-input">
-              Caller phrase in Hindi, English, or Hinglish
-            </label>
-            <textarea
-              id="callrakshak-demo-input"
-              className="daytake-sandbox-input"
-              rows={3}
-              value={demoInput}
-              onChange={(event) => setDemoInput(event.target.value)}
-              placeholder="Type a caller phrase in Hindi, English, or Hinglish (e.g., 'Please share your OTP for KYC')..."
-            />
-            <div className={"daytake-sandbox-result is-" + demoResult.level.toLowerCase()} aria-live="polite">
-              <div className="daytake-sandbox-result-top">
-                <span className="daytake-sandbox-badge">{demoResult.level} RISK</span>
-                <strong>{demoResult.headline}</strong>
-              </div>
-              <p>{demoResult.reason}</p>
-              <p className="daytake-sandbox-reply">
-                <strong>Safe reply:</strong> &ldquo;{demoResult.safeResponse}&rdquo;
-              </p>
-              {demoResult.indicators.length > 0 && (
-                <div className="daytake-sandbox-tags">
-                  {demoResult.indicators.map((tag) => (
-                    <span key={tag}>{tag}</span>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
       </main>
       <footer className="daytake-footer daytake-wrap">
         <div>
@@ -1127,7 +1070,6 @@ export function CallRakshakLandingPage() {
           <a href="#about">Modes</a>
           <a href="#library">Screens</a>
           <a href="#portraits">Stack</a>
-          <a href="#try-engine">Try AI</a>
           <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
             GitHub
           </a>
