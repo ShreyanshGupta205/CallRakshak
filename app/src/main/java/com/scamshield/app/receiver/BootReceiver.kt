@@ -3,6 +3,7 @@ package com.scamshield.app.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.util.Log
 import com.scamshield.app.data.preferences.UserPreferencesRepository
 import com.scamshield.app.service.CallMonitorService
@@ -41,7 +42,9 @@ class BootReceiver : BroadcastReceiver() {
             try {
                 val prefs = userPreferencesRepository.userPreferences.first()
 
-                if (prefs.isProtectionEnabled && prefs.hasCompletedOnboarding) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    Log.i(TAG, "Android 14+ restricts microphone FGS on BOOT_COMPLETED; protection activates on calls")
+                } else if (prefs.isProtectionEnabled && prefs.hasCompletedOnboarding) {
                     Log.i(TAG, "Protection was enabled, restarting service")
                     CallMonitorService.start(context)
                 } else {
