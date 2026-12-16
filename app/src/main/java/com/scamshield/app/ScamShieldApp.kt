@@ -62,10 +62,10 @@ class ScamShieldApp : Application() {
             // Service notification channel (for foreground service)
             val serviceChannel = NotificationChannel(
                 CHANNEL_SERVICE,
-                "Protection Active",
+                "CallRakshak Protection",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Shows when Scam Shield is protecting your calls"
+                description = "Shows when CallRakshak protection is active"
                 setShowBadge(false)
             }
 

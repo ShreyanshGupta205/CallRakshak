@@ -247,7 +247,7 @@ class CallMonitorService : Service() {
         Log.i(TAG, "Starting foreground service")
 
         val notification = createNotification(
-            title = "Scam Shield Active",
+            title = "CallRakshak Active",
             message = "Protecting your calls",
             isRecording = false
         )
@@ -489,7 +489,7 @@ class CallMonitorService : Service() {
 
         // Update notification
         updateNotification(
-            title = "Scam Shield Active",
+            title = "CallRakshak Active",
             message = "Protecting your calls",
             isRecording = false
         )

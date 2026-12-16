@@ -2,6 +2,7 @@ package com.scamshield.app.privacy
 
 import android.content.Context
 import android.util.Log
+import com.scamshield.app.data.local.AppDatabase
 import com.scamshield.app.data.local.DetectionDao
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -133,7 +134,7 @@ class DataLifecycleManager @Inject constructor(
      * Verify privacy guarantees are being met.
      */
     fun verifyPrivacyCompliance(): PrivacyComplianceReport {
-        val databaseFile = context.getDatabasePath("scam_shield_database")
+        val databaseFile = context.getDatabasePath(AppDatabase.DATABASE_NAME)
         val databaseSize = if (databaseFile.exists()) databaseFile.length() else 0
 
         // Check for any suspicious files
@@ -150,7 +151,7 @@ class DataLifecycleManager @Inject constructor(
     }
 
     private suspend fun calculateStorageStats(): StorageStats {
-        val databaseFile = context.getDatabasePath("scam_shield_database")
+        val databaseFile = context.getDatabasePath(AppDatabase.DATABASE_NAME)
         val databaseSize = if (databaseFile.exists()) databaseFile.length() else 0
 
         val detectionCount = try {

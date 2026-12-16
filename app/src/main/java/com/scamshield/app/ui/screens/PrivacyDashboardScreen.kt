@@ -63,36 +63,29 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.platform.LocalContext
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.scamshield.app.privacy.NetworkStats
 import com.scamshield.app.privacy.StorageStats
 import com.scamshield.app.ui.theme.SafeGreen
+import com.scamshield.app.ui.viewmodel.PrivacyViewModel
 
 /**
- * Privacy Dashboard Screen with navigation.
- * Simplified version that provides default implementations.
+ * CallRakshak Privacy Centre Screen backed by DataLifecycleManager.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PrivacyDashboardScreen(
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    viewModel: PrivacyViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
-
-    // Default stats for display
-    val storageStats = StorageStats(
-        totalBytes = 0,
-        databaseBytes = 0,
-        detectionLogCount = 0
-    )
-    val networkStats = NetworkStats()
-
-    // State for showing data deleted confirmation
-    var showDataDeletedToast by remember { mutableStateOf(false) }
+    val storageStats by viewModel.storageStats.collectAsState()
+    val networkStats by viewModel.networkStats.collectAsState()
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Privacy", fontWeight = FontWeight.Bold) },
+                title = { Text("Privacy Centre", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
@@ -112,13 +105,20 @@ fun PrivacyDashboardScreen(
             storageStats = storageStats,
             networkStats = networkStats,
             onViewAllData = {
-                Toast.makeText(context, "No detection logs stored yet", Toast.LENGTH_SHORT).show()
+                viewModel.refresh()
+                Toast.makeText(
+                    context,
+                    "Local DB: ${storageStats.detectionLogCount} logs (${storageStats.formattedTotal})",
+                    Toast.LENGTH_SHORT
+                ).show()
             },
             onDeleteAllLogs = {
+                viewModel.deleteAllDetectionLogs()
                 Toast.makeText(context, "All detection logs deleted", Toast.LENGTH_SHORT).show()
             },
             onDeleteEverything = {
-                Toast.makeText(context, "All app data deleted", Toast.LENGTH_SHORT).show()
+                viewModel.deleteEverything()
+                Toast.makeText(context, "All local app data deleted", Toast.LENGTH_SHORT).show()
             },
             onVerifyOffline = {
                 // Open airplane mode settings
@@ -336,12 +336,12 @@ private fun PrivacyHeader() {
 
         Column {
             Text(
-                text = "Your Privacy",
+                text = "Privacy Centre",
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Everything stays on YOUR phone",
+                text = "AI & transcripts stay on YOUR phone",
                 fontSize = 16.sp,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
             )
@@ -375,13 +375,13 @@ private fun PrivacyStatusCard() {
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "100% On-Device",
+                    text = "100% On-Device AI",
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = SafeGreen
                 )
                 Text(
-                    text = "No data ever leaves this phone",
+                    text = "Speech & scam analysis stay local",
                     fontSize = 14.sp,
                     color = Color(0xFF2E7D32)
                 )
@@ -449,7 +449,7 @@ private fun NetworkActivityCard(networkStats: NetworkStats) {
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Network Activity",
+                    text = "AI & Transport Privacy",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -457,10 +457,10 @@ private fun NetworkActivityCard(networkStats: NetworkStats) {
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            PrivacyCheckRow("No data sent today", true)
-            PrivacyCheckRow("No data sent ever", true)
-            PrivacyCheckRow("0 bytes transmitted", true)
-            PrivacyCheckRow("Works in airplane mode", true)
+            PrivacyCheckRow("No cloud AI APIs contacted", true)
+            PrivacyCheckRow("No transcripts uploaded", true)
+            PrivacyCheckRow("No permanent audio recording", true)
+            PrivacyCheckRow("Live calls use encrypted WebRTC", true)
         }
     }
 }

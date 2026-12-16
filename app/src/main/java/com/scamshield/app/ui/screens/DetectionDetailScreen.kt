@@ -1,7 +1,17 @@
 package com.scamshield.app.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,9 +19,28 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,18 +48,44 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.scamshield.app.model.ScamType
+import com.scamshield.app.model.ThreatLevel
+import com.scamshield.app.ui.theme.DangerRed
+import com.scamshield.app.ui.theme.SafeGreen
+import com.scamshield.app.ui.theme.WarningOrange
+import com.scamshield.app.ui.viewmodel.HistoryViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
- * Screen showing details of a specific scam detection.
+ * Screen showing details of a specific scam detection loaded from Room.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DetectionDetailScreen(
     detectionId: Long,
-    onNavigateBack: () -> Unit = {}
+    onNavigateBack: () -> Unit = {},
+    viewModel: HistoryViewModel = hiltViewModel()
 ) {
-    // In real app, this would load from Room database based on detectionId
-    // For now, show a placeholder state
+    LaunchedEffect(detectionId) {
+        viewModel.loadDetection(detectionId)
+    }
+
+    val entity by viewModel.selectedDetection.collectAsState()
+    val level = entity?.let { runCatching { ThreatLevel.valueOf(it.threatLevel) }.getOrNull() } ?: ThreatLevel.MEDIUM
+    val scamName = entity?.let { runCatching { ScamType.valueOf(it.scamType).displayName }.getOrDefault(it.scamType) } ?: "Unknown"
+    val patterns = entity?.detectedPatterns?.split("|||")?.filter { it.isNotBlank() }.orEmpty()
+    val timeText = entity?.let {
+        SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(it.timestamp))
+    } ?: "Unavailable"
+
+    val bannerColor = when (level) {
+        ThreatLevel.CRITICAL, ThreatLevel.HIGH -> DangerRed
+        ThreatLevel.MEDIUM -> WarningOrange
+        else -> SafeGreen
+    }
 
     Scaffold(
         topBar = {
@@ -57,13 +112,10 @@ fun DetectionDetailScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
-            // Threat Level Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFFFF5722)
-                )
+                colors = CardDefaults.cardColors(containerColor = bannerColor)
             ) {
                 Column(
                     modifier = Modifier
@@ -89,7 +141,7 @@ fun DetectionDetailScreen(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
-                        text = "HIGH THREAT",
+                        text = "${level.name} THREAT",
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
@@ -105,14 +157,11 @@ fun DetectionDetailScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Detection Info Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp)
-                ) {
+                Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = "Detection Information",
                         style = MaterialTheme.typography.titleMedium,
@@ -121,96 +170,53 @@ fun DetectionDetailScreen(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
+                    DetailRow(Icons.Default.Category, "Scam Type", scamName)
+                    DetailRow(Icons.Default.AccessTime, "Detected At", timeText)
                     DetailRow(
-                        icon = Icons.Default.Category,
-                        label = "Scam Type",
-                        value = "IRS/Tax Scam"
+                        Icons.Default.Timer,
+                        "Call Duration",
+                        "${entity?.callDurationSeconds ?: 0} seconds"
                     )
-
                     DetailRow(
-                        icon = Icons.Default.AccessTime,
-                        label = "Detected At",
-                        value = "Today, 2:34 PM"
-                    )
-
-                    DetailRow(
-                        icon = Icons.Default.Timer,
-                        label = "Call Duration",
-                        value = "45 seconds"
-                    )
-
-                    DetailRow(
-                        icon = Icons.AutoMirrored.Filled.TrendingUp,
-                        label = "Confidence",
-                        value = "92%"
+                        Icons.AutoMirrored.Filled.TrendingUp,
+                        "Risk Score",
+                        "${((entity?.confidenceScore ?: 0f) * 100).toInt()}%"
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Detected Phrases Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp)
+            if (patterns.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp)
                 ) {
-                    Text(
-                        text = "Detected Red Flags",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    RedFlagItem("Claimed to be from the IRS")
-                    RedFlagItem("Demanded immediate payment")
-                    RedFlagItem("Threatened arrest or legal action")
-                    RedFlagItem("Requested payment via gift cards")
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Actions Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp)
-                ) {
-                    Text(
-                        text = "Your Response",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = null,
-                            tint = Color(0xFF4CAF50),
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "You ended the call",
-                            style = MaterialTheme.typography.bodyLarge
+                            text = "Detected Red Flags",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
                         )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        patterns.forEach { RedFlagItem(it) }
                     }
+                }
+            }
+
+            if (entity != null && !entity!!.userMarkedSafe) {
+                Spacer(modifier = Modifier.height(16.dp))
+                OutlinedButton(
+                    onClick = { viewModel.markAsSafe(detectionId) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.CheckCircle, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Mark as Safe")
                 }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Privacy note
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
@@ -229,8 +235,6 @@ fun DetectionDetailScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
@@ -279,7 +283,7 @@ private fun RedFlagItem(text: String) {
             imageVector = Icons.Default.Flag,
             contentDescription = null,
             modifier = Modifier.size(18.dp),
-            tint = Color(0xFFFF5722)
+            tint = WarningOrange
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(

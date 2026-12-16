@@ -24,17 +24,16 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 
 /**
- * Main dashboard screen showing protection status.
- *
- * From Layer 6 Privacy Architecture:
- * - Shield badge "100% On-Device"
- * - "Airplane Mode OK" badge
- * - Privacy Status Card
- * - Navigation to Settings, History, Privacy Dashboard
+ * CallRakshak Home Dashboard screen.
+ * Preserves high-contrast protection status cards and links to Start Call,
+ * Demo Mode, Scam Alert preview, Detection History, Privacy Centre, and Settings.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
+    onNavigateToStartCall: () -> Unit = {},
+    onNavigateToDemoMode: () -> Unit = {},
+    onNavigateToScamAlert: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
     onNavigateToHistory: () -> Unit = {},
     onNavigateToPrivacy: () -> Unit = {}
@@ -51,10 +50,17 @@ fun DashboardScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        "Scam Shield",
-                        fontWeight = FontWeight.Bold
-                    )
+                    Column {
+                        Text(
+                            "CallRakshak",
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "On-Device Live Scam Guard",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 },
                 actions = {
                     IconButton(onClick = onNavigateToSettings) {
@@ -94,15 +100,60 @@ fun DashboardScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            // Primary Action: Start Protected Call
+            Button(
+                onClick = onNavigateToStartCall,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF0D3B66)
+                )
+            ) {
+                Icon(Icons.Default.Call, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Start / Join Protected Call",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
             // Quick Actions
             Text(
-                text = "Quick Actions",
+                text = "CallRakshak Modules",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 8.dp)
             )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                NavigationCard(
+                    modifier = Modifier.weight(1f),
+                    icon = Icons.Default.Science,
+                    title = "Demo Mode",
+                    subtitle = "Test offline rules",
+                    onClick = onNavigateToDemoMode
+                )
+
+                NavigationCard(
+                    modifier = Modifier.weight(1f),
+                    icon = Icons.Default.Warning,
+                    title = "Scam Alert",
+                    subtitle = "Warning UI",
+                    onClick = onNavigateToScamAlert
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Navigation Cards
             Row(
@@ -113,14 +164,14 @@ fun DashboardScreen(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Default.History,
                     title = "History",
-                    subtitle = "View past alerts",
+                    subtitle = "Detection logs",
                     onClick = onNavigateToHistory
                 )
 
                 NavigationCard(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Default.Lock,
-                    title = "Privacy",
+                    title = "Privacy Centre",
                     subtitle = "Your data",
                     onClick = onNavigateToPrivacy
                 )
@@ -153,7 +204,7 @@ fun DashboardScreen(
 
             // Bottom info
             Text(
-                text = "Scam Shield runs in the background.\nYou'll be alerted if a scam is detected.",
+                text = "CallRakshak analyzes speech locally on your phone.\nNo cloud AI or transcript uploads.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -168,7 +219,7 @@ private fun ProtectionStatusCard() {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color(0xFF4CAF50)
+            containerColor = Color(0xFF00796B)
         )
     ) {
         Column(
@@ -203,7 +254,7 @@ private fun ProtectionStatusCard() {
             )
 
             Text(
-                text = "Your calls are being monitored for scams",
+                text = "On-device protection active",
                 fontSize = 16.sp,
                 color = Color.White.copy(alpha = 0.9f),
                 textAlign = TextAlign.Center,
@@ -222,12 +273,12 @@ private fun TrustBadgesRow() {
         TrustBadge(
             modifier = Modifier.weight(1f),
             icon = Icons.Default.PhoneAndroid,
-            text = "100% On-Device"
+            text = "On-Device AI"
         )
         TrustBadge(
             modifier = Modifier.weight(1f),
-            icon = Icons.Default.AirplanemodeActive,
-            text = "Works Offline"
+            icon = Icons.Default.Lock,
+            text = "No Cloud STT"
         )
     }
 }
@@ -296,7 +347,7 @@ private fun PrivacyStatusCard(onClick: () -> Unit) {
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Privacy Status",
+                    text = "Privacy Centre",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -306,17 +357,17 @@ private fun PrivacyStatusCard(onClick: () -> Unit) {
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
-                        tint = Color(0xFF4CAF50)
+                        tint = Color(0xFF00796B)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "0 bytes transmitted",
+                        text = "0 cloud AI uploads",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFF4CAF50)
+                        color = Color(0xFF00796B)
                     )
                 }
                 Text(
-                    text = "All processing stays on your phone",
+                    text = "Speech & scam analysis stay on your phone",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -396,7 +447,7 @@ private fun HowItWorksDialog(onDismiss: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "How Scam Shield Works",
+                        text = "How CallRakshak Works",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -410,8 +461,8 @@ private fun HowItWorksDialog(onDismiss: () -> Unit) {
                 // Step 1
                 HowItWorksStep(
                     number = "1",
-                    title = "Listens During Calls",
-                    description = "When you're on a call, Scam Shield listens in the background for suspicious phrases."
+                    title = "Two-Way Encrypted Calling",
+                    description = "CallRakshak processes local microphone and remote caller audio independently."
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -419,8 +470,8 @@ private fun HowItWorksDialog(onDismiss: () -> Unit) {
                 // Step 2
                 HowItWorksStep(
                     number = "2",
-                    title = "AI Analysis",
-                    description = "Our on-device AI (Gemma 2B) analyzes speech patterns to detect scam tactics in real-time."
+                    title = "On-Device Speech & Risk Engine",
+                    description = "Local speech recognition and rule/context analysis check Hindi, English, and Hinglish patterns."
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -428,8 +479,8 @@ private fun HowItWorksDialog(onDismiss: () -> Unit) {
                 // Step 3
                 HowItWorksStep(
                     number = "3",
-                    title = "Instant Alert",
-                    description = "If a scam is detected, you'll see a full-screen warning with advice on what to do."
+                    title = "Instant Warning",
+                    description = "If risky requests appear, CallRakshak warns you immediately and explains why."
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -451,7 +502,7 @@ private fun HowItWorksDialog(onDismiss: () -> Unit) {
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "100% on-device. Your audio never leaves your phone.",
+                            text = "Speech recognition & scam analysis stay 100% on-device.",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF4CAF50)
                         )

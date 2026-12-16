@@ -19,7 +19,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Scam Shield"
+rootProject.name = "CallRakshak"
 include(":app")
 include(":gemma_model")
  

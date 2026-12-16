@@ -14,7 +14,7 @@ android {
     assetPacks += listOf(":gemma_model")
 
     defaultConfig {
-        applicationId = "com.scamshield.app"
+        applicationId = "com.callrakshak.app"
         minSdk = 26
         targetSdk = 34
         versionCode = 1
@@ -49,6 +49,12 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
     }
 
     packaging {
@@ -106,7 +112,13 @@ dependencies {
 
     // Testing
     testImplementation(libs.junit)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
 }

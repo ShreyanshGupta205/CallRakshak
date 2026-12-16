@@ -92,8 +92,8 @@ fun AlertOverlay(
 
         // Subtitle
         Text(
-            text = "Possible Scam Detected!",
-            fontSize = 28.sp,
+            text = "CallRakshak Scam Warning",
+            fontSize = 26.sp,
             fontWeight = FontWeight.Bold,
             color = White,
             textAlign = TextAlign.Center
@@ -114,11 +114,11 @@ fun AlertOverlay(
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = scamType.warningMessage,
-                fontSize = 22.sp,
+                text = assessment?.explanation?.takeIf { it.isNotBlank() } ?: scamType.warningMessage,
+                fontSize = 20.sp,
                 color = White,
                 textAlign = TextAlign.Center,
-                lineHeight = 30.sp,
+                lineHeight = 28.sp,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
         }

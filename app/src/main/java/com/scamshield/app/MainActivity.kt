@@ -1,5 +1,6 @@
 package com.scamshield.app
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -9,40 +10,40 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.scamshield.app.data.preferences.UserPreferencesRepository
 import com.scamshield.app.permission.PermissionManager
 import com.scamshield.app.service.CallMonitorService
+import com.scamshield.app.ui.screens.ActiveCallScreen
 import com.scamshield.app.ui.screens.DashboardScreen
+import com.scamshield.app.ui.screens.DemoModeScreen
 import com.scamshield.app.ui.screens.DetectionDetailScreen
 import com.scamshield.app.ui.screens.HistoryScreen
 import com.scamshield.app.ui.screens.OnboardingScreen
 import com.scamshield.app.ui.screens.PrivacyDashboardScreen
+import com.scamshield.app.ui.screens.ScamAlertScreen
+import com.scamshield.app.ui.screens.ScamAlertUiModel
 import com.scamshield.app.ui.screens.SettingsScreen
-import com.scamshield.app.ui.theme.ScamShieldTheme
+import com.scamshield.app.ui.screens.StartCallScreen
+import com.scamshield.app.ui.theme.CallRakshakTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Main activity for Scam Shield.
+ * Main activity for CallRakshak.
  * Entry point for the app, sets up navigation and theme.
- *
- * Handles:
- * - Initial permission checks
- * - Onboarding flow for new users
- * - Navigation between screens
- * - Service lifecycle management
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -58,7 +59,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            ScamShieldTheme {
+            CallRakshakTheme {
                 ScamShieldApp(
                     permissionManager = permissionManager,
                     userPreferencesRepository = userPreferencesRepository,
@@ -70,7 +71,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Refresh permission state when returning to app
         permissionManager.refreshPermissionState()
     }
 
@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * Main app composable with navigation and onboarding.
+ * Main app composable with CallRakshak navigation and onboarding.
  */
 @Composable
 fun ScamShieldApp(
@@ -90,10 +90,6 @@ fun ScamShieldApp(
     userPreferencesRepository: UserPreferencesRepository,
     onStartProtection: () -> Unit
 ) {
-    val navController = rememberNavController()
-    val scope = rememberCoroutineScope()
-
-    // Check if onboarding is needed
     var showOnboarding by remember { mutableStateOf<Boolean?>(null) }
 
     LaunchedEffect(Unit) {
@@ -101,32 +97,69 @@ fun ScamShieldApp(
         showOnboarding = !prefs.hasCompletedOnboarding || !permissionManager.hasAllRequiredPermissions()
     }
 
-    // Wait for onboarding check
     if (showOnboarding == null) return
+
+    val startDestination = if (showOnboarding == true) Screen.Onboarding.route else Screen.Dashboard.route
+
+    CallRakshakNavHost(
+        startDestination = startDestination,
+        onCompleteOnboarding = {
+            onStartProtection()
+        },
+        userPreferencesRepository = userPreferencesRepository,
+        permissionManager = permissionManager
+    )
+}
+
+/**
+ * Extracted NavHost for CallRakshak navigation and Compose UI testing.
+ */
+@Composable
+fun CallRakshakNavHost(
+    startDestination: String = Screen.Dashboard.route,
+    permissionManager: PermissionManager? = null,
+    userPreferencesRepository: UserPreferencesRepository? = null,
+    onCompleteOnboarding: () -> Unit = {}
+) {
+    val navController = rememberNavController()
+    val scope = rememberCoroutineScope()
+    var activeAlert by remember { mutableStateOf(ScamAlertUiModel()) }
 
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = if (showOnboarding == true) Screen.Onboarding.route else Screen.Dashboard.route,
+            startDestination = startDestination,
             modifier = Modifier.padding(innerPadding)
         ) {
             composable(Screen.Onboarding.route) {
-                OnboardingScreen(
-                    permissionManager = permissionManager,
-                    onComplete = {
-                        scope.launch {
-                            userPreferencesRepository.setOnboardingCompleted(true)
-                            onStartProtection()
-                            navController.navigate(Screen.Dashboard.route) {
-                                popUpTo(Screen.Onboarding.route) { inclusive = true }
+                if (permissionManager != null && userPreferencesRepository != null) {
+                    OnboardingScreen(
+                        permissionManager = permissionManager,
+                        onComplete = {
+                            scope.launch {
+                                userPreferencesRepository.setOnboardingCompleted(true)
+                                onCompleteOnboarding()
+                                navController.navigate(Screen.Dashboard.route) {
+                                    popUpTo(Screen.Onboarding.route) { inclusive = true }
+                                }
                             }
                         }
-                    }
-                )
+                    )
+                }
             }
 
             composable(Screen.Dashboard.route) {
                 DashboardScreen(
+                    onNavigateToStartCall = {
+                        navController.navigate(Screen.StartCall.route)
+                    },
+                    onNavigateToDemoMode = {
+                        navController.navigate(Screen.DemoMode.route)
+                    },
+                    onNavigateToScamAlert = {
+                        activeAlert = ScamAlertUiModel()
+                        navController.navigate(Screen.ScamAlert.route)
+                    },
                     onNavigateToSettings = {
                         navController.navigate(Screen.Settings.route)
                     },
@@ -139,19 +172,71 @@ fun ScamShieldApp(
                 )
             }
 
-            composable(Screen.Settings.route) {
-                SettingsScreen(
-                    onNavigateBack = {
+            composable(Screen.StartCall.route) {
+                StartCallScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onStartCall = { roomId, participantName, _ ->
+                        navController.navigate(Screen.ActiveCall.createRoute(roomId, participantName))
+                    }
+                )
+            }
+
+            composable(
+                route = Screen.ActiveCall.route,
+                arguments = listOf(
+                    navArgument("roomId") { type = NavType.StringType },
+                    navArgument("participantName") { type = NavType.StringType }
+                )
+            ) { backStackEntry ->
+                val roomId = backStackEntry.arguments?.getString("roomId") ?: "rakshak-room"
+                val participantName = backStackEntry.arguments?.getString("participantName") ?: "User"
+                ActiveCallScreen(
+                    roomId = roomId,
+                    participantName = participantName,
+                    onEndCall = {
+                        navController.popBackStack(Screen.Dashboard.route, inclusive = false)
+                    },
+                    onInspectAlert = {
+                        activeAlert = ScamAlertUiModel(isDemoPreview = true)
+                        navController.navigate(Screen.ScamAlert.route)
+                    }
+                )
+            }
+
+            composable(Screen.ScamAlert.route) {
+                ScamAlertScreen(
+                    alert = activeAlert,
+                    onEndCall = {
+                        navController.popBackStack(Screen.Dashboard.route, inclusive = false)
+                    },
+                    onMarkSafe = {
+                        navController.popBackStack()
+                    },
+                    onDismiss = {
                         navController.popBackStack()
                     }
                 )
             }
 
+            composable(Screen.DemoMode.route) {
+                DemoModeScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenAlertPreview = { alertModel ->
+                        activeAlert = alertModel
+                        navController.navigate(Screen.ScamAlert.route)
+                    }
+                )
+            }
+
+            composable(Screen.Settings.route) {
+                SettingsScreen(
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
+
             composable(Screen.History.route) {
                 HistoryScreen(
-                    onNavigateBack = {
-                        navController.popBackStack()
-                    },
+                    onNavigateBack = { navController.popBackStack() },
                     onDetectionClick = { detectionId ->
                         navController.navigate(Screen.DetectionDetail.createRoute(detectionId))
                     }
@@ -161,25 +246,19 @@ fun ScamShieldApp(
             composable(
                 route = Screen.DetectionDetail.route,
                 arguments = listOf(
-                    androidx.navigation.navArgument("id") {
-                        type = androidx.navigation.NavType.LongType
-                    }
+                    navArgument("id") { type = NavType.LongType }
                 )
             ) { backStackEntry ->
                 val detectionId = backStackEntry.arguments?.getLong("id") ?: 0L
                 DetectionDetailScreen(
                     detectionId = detectionId,
-                    onNavigateBack = {
-                        navController.popBackStack()
-                    }
+                    onNavigateBack = { navController.popBackStack() }
                 )
             }
 
             composable(Screen.Privacy.route) {
                 PrivacyDashboardScreen(
-                    onNavigateBack = {
-                        navController.popBackStack()
-                    }
+                    onNavigateBack = { navController.popBackStack() }
                 )
             }
         }
@@ -187,11 +266,18 @@ fun ScamShieldApp(
 }
 
 /**
- * Navigation destinations.
+ * Navigation destinations for CallRakshak.
  */
 sealed class Screen(val route: String) {
     data object Onboarding : Screen("onboarding")
     data object Dashboard : Screen("dashboard")
+    data object StartCall : Screen("start_call")
+    data object ActiveCall : Screen("active_call/{roomId}/{participantName}") {
+        fun createRoute(roomId: String, participantName: String): String =
+            "active_call/${Uri.encode(roomId)}/${Uri.encode(participantName)}"
+    }
+    data object ScamAlert : Screen("scam_alert")
+    data object DemoMode : Screen("demo_mode")
     data object Settings : Screen("settings")
     data object History : Screen("history")
     data object Privacy : Screen("privacy")

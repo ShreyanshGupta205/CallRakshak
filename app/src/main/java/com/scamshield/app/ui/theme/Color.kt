@@ -3,12 +3,19 @@ package com.scamshield.app.ui.theme
 import androidx.compose.ui.graphics.Color
 
 /**
- * Scam Shield color palette.
- * Designed for high contrast (7:1 ratio minimum) for elderly users.
+ * CallRakshak color palette.
+ * High-contrast accessible palette designed for clarity during live calls.
  */
 
-// Primary colors - Safe/Protected state
-val SafeGreen = Color(0xFF2E7D32)
+// Brand primary colors - CallRakshak Deep Indigo & Guardian Teal
+val RakshakIndigo = Color(0xFF0D3B66)
+val RakshakIndigoLight = Color(0xFF1D5E9A)
+val RakshakTeal = Color(0xFF00796B)
+val RakshakTealLight = Color(0xFF26A69A)
+val RakshakSaffron = Color(0xFFFFA000)
+
+// Primary status colors - Safe/Protected state
+val SafeGreen = Color(0xFF1B7F3A)
 val SafeGreenLight = Color(0xFF4CAF50)
 val SafeGreenDark = Color(0xFF1B5E20)
 

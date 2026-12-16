@@ -7,6 +7,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -15,15 +16,15 @@ import androidx.core.view.WindowCompat
  * Light color scheme - High contrast for readability.
  */
 private val LightColorScheme = lightColorScheme(
-    primary = SafeGreen,
+    primary = RakshakIndigo,
     onPrimary = White,
-    primaryContainer = SafeGreenLight,
-    onPrimaryContainer = SafeGreenDark,
+    primaryContainer = Color(0xFFD6E6F5),
+    onPrimaryContainer = RakshakIndigo,
 
-    secondary = StatusMonitoring,
+    secondary = RakshakTeal,
     onSecondary = White,
-    secondaryContainer = StatusMonitoring.copy(alpha = 0.2f),
-    onSecondaryContainer = StatusMonitoring,
+    secondaryContainer = Color(0xFFD0ECE8),
+    onSecondaryContainer = RakshakTeal,
 
     tertiary = WarningOrange,
     onTertiary = White,
@@ -50,14 +51,14 @@ private val LightColorScheme = lightColorScheme(
  * Dark color scheme - High contrast maintained.
  */
 private val DarkColorScheme = darkColorScheme(
-    primary = SafeGreenLight,
+    primary = RakshakTealLight,
     onPrimary = Black,
-    primaryContainer = SafeGreenDark,
-    onPrimaryContainer = SafeGreenLight,
+    primaryContainer = RakshakIndigo,
+    onPrimaryContainer = White,
 
-    secondary = StatusMonitoring,
+    secondary = RakshakIndigoLight,
     onSecondary = White,
-    secondaryContainer = StatusMonitoring.copy(alpha = 0.3f),
+    secondaryContainer = RakshakTeal.copy(alpha = 0.35f),
     onSecondaryContainer = White,
 
     tertiary = WarningYellow,
@@ -82,21 +83,18 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 /**
- * Scam Shield theme.
- * Prioritizes accessibility for elderly users:
- * - High contrast (7:1 ratio minimum)
- * - Large typography
- * - Clear visual hierarchy
+ * CallRakshak theme.
+ * Prioritizes accessibility and clear visual hierarchy during active calls.
  */
 @Composable
-fun ScamShieldTheme(
+fun CallRakshakTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
 
     val view = LocalView.current
-    if (!view.isInEditMode) {
+    if (!view.isInEditMode && view.context is Activity) {
         SideEffect {
             val window = (view.context as Activity).window
             window.statusBarColor = colorScheme.background.toArgb()
@@ -110,3 +108,9 @@ fun ScamShieldTheme(
         content = content
     )
 }
+
+@Composable
+fun ScamShieldTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit
+) = CallRakshakTheme(darkTheme = darkTheme, content = content)
