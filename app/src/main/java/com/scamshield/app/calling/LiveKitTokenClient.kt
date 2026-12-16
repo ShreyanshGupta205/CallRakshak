@@ -18,10 +18,37 @@ import javax.inject.Singleton
 @Singleton
 class LiveKitTokenClient @Inject constructor() {
 
+    suspend fun checkHealth(tokenServerBaseUrl: String): Result<Unit> = withContext(Dispatchers.IO) {
+        val trimmedBase = tokenServerBaseUrl.trim().trimEnd('/')
+        if (trimmedBase.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Token server URL is required"))
+        }
+        val endpoint = "$trimmedBase/health"
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = HEALTH_TIMEOUT_MS
+                readTimeout = HEALTH_TIMEOUT_MS
+            }
+            val code = connection.responseCode
+            if (code in 200..299) {
+                Result.success(Unit)
+            } else {
+                Result.failure(IllegalStateException("Token server health HTTP $code"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
     suspend fun fetchToken(
         tokenServerBaseUrl: String,
         roomName: String,
-        participantName: String
+        participantName: String,
+        participantIdentity: String = participantName
     ): Result<TokenResponse> = withContext(Dispatchers.IO) {
         val trimmedBase = tokenServerBaseUrl.trim().trimEnd('/')
         if (trimmedBase.isBlank()) {
@@ -46,10 +73,11 @@ class LiveKitTokenClient @Inject constructor() {
                 setRequestProperty("Accept", "application/json")
             }
 
+            val resolvedIdentity = participantIdentity.trim().ifBlank { participantName.trim() }
             val payload = JSONObject().apply {
                 put("roomName", roomName.trim())
                 put("participantName", participantName.trim())
-                put("participantIdentity", participantName.trim())
+                put("participantIdentity", resolvedIdentity)
             }.toString()
 
             OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { writer ->
@@ -87,5 +115,6 @@ class LiveKitTokenClient @Inject constructor() {
 
     companion object {
         private const val TIMEOUT_MS = 8_000
+        private const val HEALTH_TIMEOUT_MS = 4_000
     }
 }

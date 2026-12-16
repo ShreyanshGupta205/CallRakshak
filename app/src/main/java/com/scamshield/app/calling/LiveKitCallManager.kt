@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -136,14 +137,21 @@ class LiveKitCallManager @Inject constructor(
                 statusDetail = "Requesting token from local token service..."
             )
 
-            val tokenResult = tokenClient.fetchToken(tokenServerUrl, cleanRoom, cleanName)
+            val uniqueIdentity = "${cleanName.replace(Regex("[^A-Za-z0-9_-]"), "").take(20).ifBlank { "user" }}-${getOrCreateDeviceTag()}"
+            Log.i(TAG, "[Step 1/5] Requesting LiveKit token room=$cleanRoom name=$cleanName identity=$uniqueIdentity tokenUrl=$tokenServerUrl")
+            val tokenResult = tokenClient.fetchToken(
+                tokenServerBaseUrl = tokenServerUrl,
+                roomName = cleanRoom,
+                participantName = cleanName,
+                participantIdentity = uniqueIdentity
+            )
             if (tokenResult.isFailure) {
                 val msg = tokenResult.exceptionOrNull()?.message ?: "Failed to fetch token"
-                Log.e(TAG, "Token fetch failed: $msg")
+                Log.e(TAG, "[Step 1/5 FAIL] Token fetch failed for $tokenServerUrl: $msg")
                 _sessionState.update {
                     it.copy(
                         connectionState = CallConnectionState.ERROR,
-                        errorMessage = msg,
+                        errorMessage = "Token server unreachable ($tokenServerUrl): $msg",
                         statusDetail = "Token fetch failed"
                     )
                 }
@@ -151,7 +159,15 @@ class LiveKitCallManager @Inject constructor(
             }
             val resp = tokenResult.getOrThrow()
             resolvedToken = resp.token
-            resolvedWsUrl = if (cleanWsUrl.isNotBlank()) cleanWsUrl else (resp.wsUrl ?: CallSessionState.DEFAULT_LIVEKIT_URL)
+            val suggestedWs = resp.wsUrl?.takeIf { it.isNotBlank() }
+            resolvedWsUrl = when {
+                cleanWsUrl.isBlank() -> suggestedWs ?: CallSessionState.DEFAULT_LIVEKIT_URL
+                cleanWsUrl == CallSessionState.DEFAULT_LIVEKIT_URL &&
+                    suggestedWs != null &&
+                    suggestedWs != CallSessionState.DEFAULT_LIVEKIT_URL -> suggestedWs
+                else -> cleanWsUrl
+            }
+            Log.i(TAG, "[Step 2/5] Token issued for identity=$uniqueIdentity, resolvedWsUrl=$resolvedWsUrl")
         }
 
         if (resolvedWsUrl.isBlank()) {
@@ -220,6 +236,7 @@ class LiveKitCallManager @Inject constructor(
             room = newRoom
             observeRoomEvents(newRoom)
 
+            Log.i(TAG, "[Step 3/5] Connecting WebRTC to $resolvedWsUrl (room=$cleanRoom)...")
             newRoom.connect(
                 url = resolvedWsUrl,
                 token = resolvedToken,
@@ -230,19 +247,33 @@ class LiveKitCallManager @Inject constructor(
                 )
             )
 
+            Log.i(TAG, "[Step 4/5] Publishing local microphone audio...")
             val micPublished = newRoom.localParticipant.setMicrophoneEnabled(true)
             val localTrack = newRoom.localParticipant
                 .getTrackPublication(Track.Source.MICROPHONE)
                 ?.track as? LocalAudioTrack
             onLocalAudioTrackChanged?.invoke(localTrack)
 
+            val remoteNames = extractRemoteDisplayNames(newRoom)
+            val existingRemoteTrack = findSubscribedRemoteAudioTrack(newRoom)
+            if (existingRemoteTrack != null) {
+                Log.i(TAG, "[Step 5/5] Existing remote audio track subscribed at join: ${existingRemoteTrack.name}")
+                onRemoteAudioTrackChanged?.invoke(existingRemoteTrack)
+            }
+            Log.i(TAG, "[Step 5/5] Connected to room=$cleanRoom micPublished=$micPublished remoteCount=${remoteNames.size}")
+
             _sessionState.update {
                 it.copy(
                     connectionState = CallConnectionState.CONNECTED,
                     isMicrophonePublished = micPublished,
                     isMuted = !micPublished,
-                    remoteParticipants = newRoom.remoteParticipants.keys.map { id -> id.value },
-                    statusDetail = "Connected to $cleanRoom",
+                    remoteParticipants = remoteNames,
+                    hasRemoteAudioTrack = existingRemoteTrack != null,
+                    statusDetail = if (remoteNames.isEmpty()) {
+                        "Connected to $cleanRoom — waiting for other participant"
+                    } else {
+                        "In call with ${remoteNames.joinToString(", ")}"
+                    },
                     errorMessage = null
                 )
             }
@@ -323,22 +354,30 @@ class LiveKitCallManager @Inject constructor(
                     }
 
                     is RoomEvent.ParticipantConnected -> {
-                        val list = targetRoom.remoteParticipants.keys.map { it.value }
+                        val list = extractRemoteDisplayNames(targetRoom)
+                        val joinedName = event.participant.name?.takeIf { it.isNotBlank() }
+                            ?: event.participant.identity?.value
+                            ?: "Caller"
+                        Log.i(TAG, "Remote participant connected: $joinedName (total=${list.size})")
                         _sessionState.update {
                             it.copy(
                                 remoteParticipants = list,
-                                statusDetail = "${event.participant.identity?.value ?: "Caller"} joined"
+                                statusDetail = "$joinedName joined"
                             )
                         }
                     }
 
                     is RoomEvent.ParticipantDisconnected -> {
-                        val list = targetRoom.remoteParticipants.keys.map { it.value }
+                        val list = extractRemoteDisplayNames(targetRoom)
+                        val leftName = event.participant.name?.takeIf { it.isNotBlank() }
+                            ?: event.participant.identity?.value
+                            ?: "Caller"
+                        Log.i(TAG, "Remote participant disconnected: $leftName (remaining=${list.size})")
                         _sessionState.update {
                             it.copy(
                                 remoteParticipants = list,
                                 hasRemoteAudioTrack = list.isNotEmpty() && it.hasRemoteAudioTrack,
-                                statusDetail = "${event.participant.identity?.value ?: "Caller"} left"
+                                statusDetail = "$leftName left"
                             )
                         }
                     }
@@ -346,11 +385,13 @@ class LiveKitCallManager @Inject constructor(
                     is RoomEvent.TrackSubscribed -> {
                         val track = event.track
                         if (track is RemoteAudioTrack) {
+                            Log.i(TAG, "Subscribed to RemoteAudioTrack: sid=${track.sid} from=${event.participant.identity?.value}")
                             onRemoteAudioTrackChanged?.invoke(track)
                             _sessionState.update {
                                 it.copy(
+                                    remoteParticipants = extractRemoteDisplayNames(targetRoom),
                                     hasRemoteAudioTrack = true,
-                                    statusDetail = "Receiving remote audio"
+                                    statusDetail = "Two-way audio active"
                                 )
                             }
                         }
@@ -441,7 +482,32 @@ class LiveKitCallManager @Inject constructor(
         dualAudioPipeline.reset()
     }
 
+    private fun extractRemoteDisplayNames(targetRoom: Room): List<String> {
+        return targetRoom.remoteParticipants.values.map { p ->
+            p.name?.takeIf { it.isNotBlank() } ?: p.identity?.value ?: "Participant"
+        }
+    }
+
+    private fun findSubscribedRemoteAudioTrack(targetRoom: Room): RemoteAudioTrack? {
+        return targetRoom.remoteParticipants.values
+            .asSequence()
+            .flatMap { it.audioTrackPublications.asSequence() }
+            .mapNotNull { (_, track) -> track as? RemoteAudioTrack }
+            .firstOrNull()
+    }
+
+    private fun getOrCreateDeviceTag(): String {
+        val prefs = context.getSharedPreferences(PREFS_IDENTITY, Context.MODE_PRIVATE)
+        val existing = prefs.getString(KEY_DEVICE_TAG, null)
+        if (!existing.isNullOrBlank()) return existing
+        val created = UUID.randomUUID().toString().replace("-", "").take(6)
+        prefs.edit().putString(KEY_DEVICE_TAG, created).apply()
+        return created
+    }
+
     companion object {
         private const val TAG = "LiveKitCallManager"
+        private const val PREFS_IDENTITY = "callrakshak_device_identity"
+        private const val KEY_DEVICE_TAG = "device_tag"
     }
 }

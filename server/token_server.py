@@ -19,8 +19,25 @@ DEFAULT_API_SECRET = os.environ.get(
     "LIVEKIT_API_SECRET", "devsecret_callrakshak_local_only_32chars"
 )
 DEFAULT_WS_URL = os.environ.get("LIVEKIT_WS_URL", "ws://10.0.2.2:7880")
+DEFAULT_LIVEKIT_PORT = int(os.environ.get("LIVEKIT_PORT", "7880"))
 DEFAULT_HOST = os.environ.get("TOKEN_SERVER_HOST", "0.0.0.0")
 DEFAULT_PORT = int(os.environ.get("TOKEN_SERVER_PORT", "8080"))
+
+
+def resolve_ws_url(host_header: str | None) -> str:
+    """
+    Resolve WebSocket URL dynamically from the incoming HTTP Host header so
+    Android Emulators (10.0.2.2) and physical phones on LAN Wi-Fi receive a
+    reachable LiveKit ws:// URL automatically unless explicitly pinned to wss://.
+    """
+    explicit = os.environ.get("LIVEKIT_WS_URL", "").strip()
+    if explicit.startswith("wss://"):
+        return explicit
+    if host_header:
+        host_only = host_header.split(":", 1)[0].strip()
+        if host_only and host_only not in ("0.0.0.0",):
+            return f"ws://{host_only}:{DEFAULT_LIVEKIT_PORT}"
+    return explicit or DEFAULT_WS_URL
 
 
 def _b64url(data: bytes) -> str:
@@ -96,11 +113,12 @@ class TokenRequestHandler(BaseHTTPRequestHandler):
                 participant_identity=participant_identity,
                 participant_name=participant_name,
             )
+            ws_url = resolve_ws_url(self.headers.get("Host"))
             self._send_json(
                 200,
                 {
                     "token": token,
-                    "wsUrl": DEFAULT_WS_URL,
+                    "wsUrl": ws_url,
                     "roomName": room_name.strip(),
                     "participantIdentity": participant_identity.strip(),
                 },

@@ -13,6 +13,7 @@ from token_server import (
     DEFAULT_API_SECRET,
     TokenRequestHandler,
     create_livekit_token,
+    resolve_ws_url,
 )
 
 
@@ -90,6 +91,11 @@ class TokenServerTest(unittest.TestCase):
         finally:
             server.shutdown()
             server.server_close()
+
+    def test_resolve_ws_url_adapts_host_for_lan_and_emulator(self):
+        self.assertEqual(resolve_ws_url("192.168.1.5:8080"), "ws://192.168.1.5:7880")
+        self.assertEqual(resolve_ws_url("10.0.2.2:8080"), "ws://10.0.2.2:7880")
+        self.assertEqual(resolve_ws_url(None), "ws://10.0.2.2:7880")
 
 
 if __name__ == "__main__":

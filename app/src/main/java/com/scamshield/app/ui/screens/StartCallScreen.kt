@@ -1,5 +1,6 @@
 package com.scamshield.app.ui.screens
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -77,11 +78,19 @@ fun StartCallScreen(
     onNavigateBack: () -> Unit,
     onStartCall: (StartCallParams) -> Unit
 ) {
+    val isEmulator = remember { isRunningOnEmulator() }
     var roomId by remember { mutableStateOf("rakshak-${Random.nextInt(1000, 9999)}") }
     var participantName by remember(initialParticipantName) { mutableStateOf(initialParticipantName) }
     var isHost by remember { mutableStateOf(true) }
     var consentChecked by remember { mutableStateOf(true) }
-    var showServerOptions by remember { mutableStateOf(false) }
+    var showServerOptions by remember {
+        mutableStateOf(
+            !isEmulator && (
+                initialServerUrl.contains("10.0.2.2") ||
+                    initialTokenServerUrl.contains("10.0.2.2")
+                )
+        )
+    }
     var serverUrl by remember(initialServerUrl) { mutableStateOf(initialServerUrl) }
     var tokenServerUrl by remember(initialTokenServerUrl) { mutableStateOf(initialTokenServerUrl) }
     var manualToken by remember { mutableStateOf("") }
@@ -113,18 +122,18 @@ fun StartCallScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer
                 )
             ) {
                 Row(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -132,7 +141,7 @@ fun StartCallScreen(
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
                             text = "LiveKit Two-Way Encrypted Call",
@@ -141,7 +150,7 @@ fun StartCallScreen(
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Text(
-                            text = "Connects two devices via LiveKit WebRTC. AI transcription & scam analysis remain 100% on-device.",
+                            text = "Both devices enter the same Room Code. AI speech & scam checks stay 100% on-device.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -201,18 +210,40 @@ fun StartCallScreen(
             }
 
             AnimatedVisibility(visible = showServerOptions) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!isEmulator && (serverUrl.contains("10.0.2.2") || tokenServerUrl.contains("10.0.2.2"))) {
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer
+                            )
+                        ) {
+                            Text(
+                                text = "Physical phone detected: replace 10.0.2.2 with your PC's Wi-Fi LAN IP (e.g. http://192.168.1.5:8080).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
                     OutlinedTextField(
-                        value = serverUrl,
-                        onValueChange = { serverUrl = it.trim() },
-                        label = { Text("LiveKit WebSocket URL") },
+                        value = tokenServerUrl,
+                        onValueChange = { updated ->
+                            val clean = updated.trim()
+                            val oldHost = extractHost(tokenServerUrl)
+                            val newHost = extractHost(clean)
+                            tokenServerUrl = clean
+                            if (newHost != null && oldHost != null && serverUrl.contains(oldHost)) {
+                                serverUrl = serverUrl.replace(oldHost, newHost)
+                            }
+                        },
+                        label = { Text("Local Token Server URL") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
-                        value = tokenServerUrl,
-                        onValueChange = { tokenServerUrl = it.trim() },
-                        label = { Text("Local Token Server URL") },
+                        value = serverUrl,
+                        onValueChange = { serverUrl = it.trim() },
+                        label = { Text("LiveKit WebSocket URL") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -227,62 +258,32 @@ fun StartCallScreen(
                         value = manualToken,
                         onValueChange = { manualToken = it.trim() },
                         label = { Text("Optional Manual JWT Token (skip token server)") },
-                        maxLines = 3,
+                        maxLines = 2,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = null,
-                            tint = RakshakTeal
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Privacy & Participant Notice",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Voice audio is transmitted between participants over WebRTC (use a shared passphrase for client-side E2EE). Speech recognition & scam analysis stay 100% on-device.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = consentChecked,
+                        role = Role.Checkbox,
+                        onValueChange = { consentChecked = it }
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .toggleable(
-                                value = consentChecked,
-                                role = Role.Checkbox,
-                                onValueChange = { consentChecked = it }
-                            )
-                            .padding(vertical = 4.dp)
-                    ) {
-                        Checkbox(
-                            checked = consentChecked,
-                            onCheckedChange = null
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "I acknowledge on-device call protection is active",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                }
+                    .padding(vertical = 2.dp)
+            ) {
+                Checkbox(
+                    checked = consentChecked,
+                    onCheckedChange = null
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "I acknowledge on-device call protection is active",
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
 
             Button(
@@ -290,22 +291,22 @@ fun StartCallScreen(
                     if (!isStarting) {
                         isStarting = true
                         onStartCall(
-                        StartCallParams(
-                            roomId = roomId.ifBlank { "rakshak-demo" },
-                            participantName = participantName.ifBlank { "User" },
-                            isHost = isHost,
-                            serverUrl = serverUrl,
-                            tokenServerUrl = tokenServerUrl,
-                            manualToken = manualToken.takeIf { it.isNotBlank() },
-                            e2eePassphrase = e2eePassphrase.takeIf { it.isNotBlank() }
-                        )
+                            StartCallParams(
+                                roomId = roomId.ifBlank { "rakshak-demo" },
+                                participantName = participantName.ifBlank { "User" },
+                                isHost = isHost,
+                                serverUrl = serverUrl,
+                                tokenServerUrl = tokenServerUrl,
+                                manualToken = manualToken.takeIf { it.isNotBlank() },
+                                e2eePassphrase = e2eePassphrase.takeIf { it.isNotBlank() }
+                            )
                         )
                     }
                 },
                 enabled = canJoin,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp),
+                    .height(54.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = RakshakIndigo)
             ) {
@@ -327,4 +328,19 @@ fun StartCallScreen(
             }
         }
     }
+}
+
+private fun extractHost(rawUrl: String): String? {
+    val noScheme = rawUrl.substringAfter("://", "")
+    if (noScheme.isBlank()) return null
+    return noScheme.substringBefore('/').substringBefore(':').takeIf { it.isNotBlank() }
+}
+
+private fun isRunningOnEmulator(): Boolean {
+    return Build.FINGERPRINT.startsWith("generic") ||
+        Build.FINGERPRINT.contains("emulator", ignoreCase = true) ||
+        Build.MODEL.contains("sdk_gphone", ignoreCase = true) ||
+        Build.MODEL.contains("Emulator", ignoreCase = true) ||
+        Build.HARDWARE.contains("ranchu", ignoreCase = true) ||
+        Build.HARDWARE.contains("goldfish", ignoreCase = true)
 }
