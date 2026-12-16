@@ -8,6 +8,7 @@ import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,6 +17,14 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/**
+ * Service-level audio routing delegate implemented by DefaultDialerInCallService.
+ */
+interface TelecomAudioControlDelegate {
+    fun applyMuted(muted: Boolean)
+    fun selectAudioEndpoint(endpointId: String)
+}
 
 /**
  * Service-backed source of truth for active system Android Telecom calls.
@@ -47,6 +56,46 @@ class TelecomCallRepository @Inject constructor(
     private val _primaryCall = MutableStateFlow<TelecomCallUiModel?>(null)
     val primaryCall: StateFlow<TelecomCallUiModel?> = _primaryCall.asStateFlow()
 
+    private val _heldCall = MutableStateFlow<TelecomCallUiModel?>(null)
+    val heldCall: StateFlow<TelecomCallUiModel?> = _heldCall.asStateFlow()
+
+    private val _audioState = MutableStateFlow(TelecomAudioState())
+    val audioState: StateFlow<TelecomAudioState> = _audioState.asStateFlow()
+
+    private val _dtmfDigits = MutableStateFlow("")
+    val dtmfDigits: StateFlow<String> = _dtmfDigits.asStateFlow()
+
+    @Volatile
+    private var audioDelegate: TelecomAudioControlDelegate? = null
+
+    fun attachAudioDelegate(delegate: TelecomAudioControlDelegate?) {
+        audioDelegate = delegate
+    }
+
+    fun updateAudioState(
+        isMuted: Boolean,
+        activeEndpoint: TelecomAudioEndpoint?,
+        availableEndpoints: List<TelecomAudioEndpoint>
+    ) {
+        _audioState.value = TelecomAudioState(
+            isMuted = isMuted,
+            activeEndpoint = activeEndpoint,
+            availableEndpoints = availableEndpoints
+        )
+    }
+
+    fun updateMuteOnly(isMuted: Boolean) {
+        _audioState.value = _audioState.value.copy(isMuted = isMuted)
+    }
+
+    fun updateActiveEndpoint(activeEndpoint: TelecomAudioEndpoint?) {
+        _audioState.value = _audioState.value.copy(activeEndpoint = activeEndpoint)
+    }
+
+    fun updateAvailableEndpoints(endpoints: List<TelecomAudioEndpoint>) {
+        _audioState.value = _audioState.value.copy(availableEndpoints = endpoints)
+    }
+
     fun hasCalls(): Boolean = trackedCalls.isNotEmpty()
 
     fun onCallAdded(call: Call): TelecomCallUiModel {
@@ -68,6 +117,11 @@ class TelecomCallRepository @Inject constructor(
             override fun onDetailsChanged(call: Call, details: Call.Details) {
                 Log.d(TAG, "Call $callId details updated")
                 refreshContactInfoAsync(call)
+                publishSnapshot()
+            }
+
+            override fun onConferenceableCallsChanged(call: Call, conferenceableCalls: List<Call>) {
+                Log.d(TAG, "Call $callId conferenceable=${conferenceableCalls.size}")
                 publishSnapshot()
             }
 
@@ -101,7 +155,90 @@ class TelecomCallRepository @Inject constructor(
                 runCatching { call.unregisterCallback(removed.callback) }
             }
         }
+        _dtmfDigits.value = ""
         publishSnapshot()
+    }
+
+    fun toggleMute() {
+        val targetMuted = !_audioState.value.isMuted
+        audioDelegate?.applyMuted(targetMuted)
+    }
+
+    fun selectAudioEndpoint(endpointId: String) {
+        audioDelegate?.selectAudioEndpoint(endpointId)
+    }
+
+    fun toggleSpeakerOrCycleAudio() {
+        val current = _audioState.value
+        val activeType = current.activeEndpoint?.type
+        val speaker = current.availableEndpoints.firstOrNull { it.type == TelecomAudioEndpointType.SPEAKER }
+        val nonSpeaker = current.availableEndpoints.firstOrNull { it.type == TelecomAudioEndpointType.BLUETOOTH }
+            ?: current.availableEndpoints.firstOrNull { it.type == TelecomAudioEndpointType.WIRED_HEADSET }
+            ?: current.availableEndpoints.firstOrNull { it.type == TelecomAudioEndpointType.EARPIECE }
+
+        val target = if (activeType == TelecomAudioEndpointType.SPEAKER) nonSpeaker else speaker
+        if (target != null) {
+            audioDelegate?.selectAudioEndpoint(target.id)
+        }
+    }
+
+    fun toggleHold(callId: String): Boolean {
+        val entry = findById(callId) ?: return false
+        val state = TelecomCallMapper.mapState(TelecomCallMapper.readPlatformState(entry.call))
+        if (!tryAcquireActionLock(entry)) return false
+        return when (state) {
+            TelecomCallState.ACTIVE -> {
+                Log.i(TAG, "Holding Telecom call $callId")
+                entry.call.hold()
+                true
+            }
+            TelecomCallState.HOLDING -> {
+                Log.i(TAG, "Resuming held Telecom call $callId")
+                entry.call.unhold()
+                true
+            }
+            else -> false
+        }
+    }
+
+    fun swapCalls(): Boolean {
+        val held = _heldCall.value ?: return false
+        val entry = findById(held.callId) ?: return false
+        if (!tryAcquireActionLock(entry)) return false
+        Log.i(TAG, "Swapping calls by unholding ${held.callId}")
+        entry.call.unhold()
+        return true
+    }
+
+    fun mergeCalls(callId: String): Boolean {
+        val entry = findById(callId) ?: return false
+        val call = entry.call
+        if (!tryAcquireActionLock(entry)) return false
+        val conferenceable = call.conferenceableCalls.firstOrNull()
+        if (conferenceable != null) {
+            Log.i(TAG, "Merging Telecom call $callId with conferenceable call")
+            call.conference(conferenceable)
+            return true
+        }
+        val caps = call.details?.callCapabilities ?: 0
+        if ((caps and Call.Details.CAPABILITY_MERGE_CONFERENCE) != 0) {
+            Log.i(TAG, "Calling mergeConference on $callId")
+            call.mergeConference()
+            return true
+        }
+        return false
+    }
+
+    fun playDtmfDigit(callId: String, digit: Char) {
+        val entry = findById(callId) ?: return
+        _dtmfDigits.value = (_dtmfDigits.value + digit).takeLast(24)
+        runCatching {
+            entry.call.playDtmfTone(digit)
+            repoScope.launch {
+                delay(180L)
+                runCatching { entry.call.stopDtmfTone() }
+            }
+        }
     }
 
     fun answerCall(callId: String): Boolean {
@@ -201,7 +338,15 @@ class TelecomCallRepository @Inject constructor(
             )
         _calls.value = models
         _ringingCall.value = models.firstOrNull { it.state == TelecomCallState.RINGING }
-        _primaryCall.value = models.firstOrNull { !it.state.isTerminal } ?: models.firstOrNull()
+        _primaryCall.value = models.firstOrNull {
+            it.state == TelecomCallState.ACTIVE ||
+                it.state == TelecomCallState.CONNECTING ||
+                it.state == TelecomCallState.DIALING
+        } ?: models.firstOrNull { !it.state.isTerminal } ?: models.firstOrNull()
+        _heldCall.value = models.firstOrNull { it.state == TelecomCallState.HOLDING }
+        if (models.none { !it.state.isTerminal }) {
+            _dtmfDigits.value = ""
+        }
     }
 
     private fun toUiModel(entry: TrackedCall): TelecomCallUiModel {
@@ -224,6 +369,11 @@ class TelecomCallRepository @Inject constructor(
             state == TelecomCallState.RINGING
         }
         val isVoip = details?.hasProperty(Call.Details.PROPERTY_VOIP_AUDIO_MODE) == true
+        val capabilities = details?.callCapabilities ?: 0
+        val canHold = (capabilities and (Call.Details.CAPABILITY_HOLD or Call.Details.CAPABILITY_SUPPORT_HOLD)) != 0
+        val canMerge = call.conferenceableCalls.isNotEmpty() ||
+            ((capabilities and Call.Details.CAPABILITY_MERGE_CONFERENCE) != 0)
+        val isConference = details?.hasProperty(Call.Details.PROPERTY_CONFERENCE) == true
         val inFlight = (System.currentTimeMillis() - entry.lastActionMillis) < ACTION_DEBOUNCE_MS
 
         return TelecomCallUiModel(
@@ -237,6 +387,9 @@ class TelecomCallRepository @Inject constructor(
             directionIncoming = directionIncoming,
             connectTimeMillis = details?.connectTimeMillis ?: 0L,
             isVoipAudioMode = isVoip,
+            canHold = canHold,
+            canMergeConference = canMerge,
+            isConference = isConference,
             disconnectReason = details?.disconnectCause?.label?.toString()?.takeIf { it.isNotBlank() },
             actionInProgress = inFlight
         )

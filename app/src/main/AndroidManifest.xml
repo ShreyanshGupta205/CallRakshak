@@ -28,8 +28,9 @@
     <!-- Phone state to detect incoming/outgoing calls -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
 
-    <!-- Contacts to skip monitoring trusted callers - Names never stored -->
+    <!-- Contacts & Call Log for Default Phone app features (local only, requested lazily) -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
 
     <!-- Foreground service for continuous monitoring -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

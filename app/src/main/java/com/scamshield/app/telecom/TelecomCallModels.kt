@@ -32,6 +32,31 @@ data class CallerContactInfo(
 )
 
 /**
+ * Normalized Telecom audio output route types spanning Android 8–13 CallAudioState
+ * and Android 14+ CallEndpoint APIs.
+ */
+enum class TelecomAudioEndpointType(val label: String) {
+    EARPIECE("Phone Earpiece"),
+    SPEAKER("Speaker"),
+    BLUETOOTH("Bluetooth"),
+    WIRED_HEADSET("Wired Headset"),
+    STREAMING("Streaming"),
+    UNKNOWN("Audio")
+}
+
+data class TelecomAudioEndpoint(
+    val id: String,
+    val name: String,
+    val type: TelecomAudioEndpointType
+)
+
+data class TelecomAudioState(
+    val isMuted: Boolean = false,
+    val activeEndpoint: TelecomAudioEndpoint? = null,
+    val availableEndpoints: List<TelecomAudioEndpoint> = emptyList()
+)
+
+/**
  * Immutable UI representation of a system Telecom call managed by DefaultDialerInCallService.
  */
 data class TelecomCallUiModel(
@@ -45,6 +70,9 @@ data class TelecomCallUiModel(
     val directionIncoming: Boolean = false,
     val connectTimeMillis: Long = 0L,
     val isVoipAudioMode: Boolean = false,
+    val canHold: Boolean = false,
+    val canMergeConference: Boolean = false,
+    val isConference: Boolean = false,
     val disconnectReason: String? = null,
     val actionInProgress: Boolean = false
 ) {

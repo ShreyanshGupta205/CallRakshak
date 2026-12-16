@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.scamshield.app.MainActivity
 import com.scamshield.app.telecom.TelecomCallRepository
 import com.scamshield.app.telecom.TelecomNotificationManager
 import com.scamshield.app.ui.theme.CallRakshakTheme
@@ -42,6 +43,9 @@ class InCallActivity : ComponentActivity() {
             val calls by telecomCallRepository.calls.collectAsState()
             val primaryCall by telecomCallRepository.primaryCall.collectAsState()
             val ringingCall by telecomCallRepository.ringingCall.collectAsState()
+            val heldCall by telecomCallRepository.heldCall.collectAsState()
+            val audioState by telecomCallRepository.audioState.collectAsState()
+            val dtmfDigits by telecomCallRepository.dtmfDigits.collectAsState()
             var hasSeenCall by remember { mutableStateOf(calls.isNotEmpty()) }
 
             LaunchedEffect(calls) {
@@ -57,19 +61,28 @@ class InCallActivity : ComponentActivity() {
                 TelecomInCallScreen(
                     ringingCall = ringingCall,
                     primaryCall = primaryCall,
+                    heldCall = heldCall,
                     totalCallCount = calls.size,
-                    onAcceptCall = { callId ->
-                        telecomCallRepository.answerCall(callId)
+                    audioState = audioState,
+                    dtmfDigits = dtmfDigits,
+                    onAcceptCall = { callId -> telecomCallRepository.answerCall(callId) },
+                    onRejectCall = { callId -> telecomCallRepository.rejectCall(callId) },
+                    onDisconnectCall = { callId -> telecomCallRepository.disconnectCall(callId) },
+                    onToggleMute = { telecomCallRepository.toggleMute() },
+                    onToggleSpeakerOrAudio = { telecomCallRepository.toggleSpeakerOrCycleAudio() },
+                    onSelectAudioEndpoint = { endpointId -> telecomCallRepository.selectAudioEndpoint(endpointId) },
+                    onToggleHold = { callId -> telecomCallRepository.toggleHold(callId) },
+                    onSwapCalls = { telecomCallRepository.swapCalls() },
+                    onMergeCalls = { callId -> telecomCallRepository.mergeCalls(callId) },
+                    onPlayDtmf = { callId, digit -> telecomCallRepository.playDtmfDigit(callId, digit) },
+                    onAddCall = {
+                        val dialIntent = Intent(this, MainActivity::class.java).apply {
+                            action = Intent.ACTION_DIAL
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        }
+                        runCatching { startActivity(dialIntent) }
                     },
-                    onRejectCall = { callId ->
-                        telecomCallRepository.rejectCall(callId)
-                    },
-                    onDisconnectCall = { callId ->
-                        telecomCallRepository.disconnectCall(callId)
-                    },
-                    onCloseUi = {
-                        finishAndRemoveTaskSafely()
-                    }
+                    onCloseUi = { finishAndRemoveTaskSafely() }
                 )
             }
         }

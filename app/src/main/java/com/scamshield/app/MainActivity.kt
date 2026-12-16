@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -35,13 +37,19 @@ import com.scamshield.app.permission.PermissionManager
 import com.scamshield.app.privacy.StoredDataSummary
 import com.scamshield.app.service.CallMonitorService
 import com.scamshield.app.speech.SpeechEngineStatus
+import com.scamshield.app.telecom.CallHistoryEntry
 import com.scamshield.app.telecom.DefaultDialerRoleManager
 import com.scamshield.app.telecom.DefaultDialerRoleState
+import com.scamshield.app.telecom.DeviceContact
 import com.scamshield.app.telecom.DialIntentParser
+import com.scamshield.app.telecom.OutgoingCallResult
 import com.scamshield.app.telecom.ParsedDialIntent
+import com.scamshield.app.telecom.SimPhoneAccountOption
 import com.scamshield.app.ui.screens.ActiveCallScreen
 import com.scamshield.app.ui.screens.AudioDiagnosticsScreen
+import com.scamshield.app.ui.screens.CallHistoryScreen
 import com.scamshield.app.ui.screens.CallTranscriptLine
+import com.scamshield.app.ui.screens.ContactsScreen
 import com.scamshield.app.ui.screens.DashboardScreen
 import com.scamshield.app.ui.screens.DemoModeScreen
 import com.scamshield.app.ui.screens.DetectionDetailScreen
@@ -60,6 +68,7 @@ import com.scamshield.app.ui.viewmodel.CallViewModel
 import com.scamshield.app.ui.viewmodel.DashboardViewModel
 import com.scamshield.app.ui.viewmodel.PrivacyViewModel
 import com.scamshield.app.ui.viewmodel.SettingsViewModel
+import com.scamshield.app.ui.viewmodel.TelecomPhoneViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -167,6 +176,7 @@ fun ScamShieldApp(
     val dashboardViewModel: DashboardViewModel = hiltViewModel()
     val settingsViewModel: SettingsViewModel = hiltViewModel()
     val privacyViewModel: PrivacyViewModel = hiltViewModel()
+    val telecomPhoneViewModel: TelecomPhoneViewModel = hiltViewModel()
 
     val callSession by callViewModel.sessionState.collectAsState()
     val liveSegments by callViewModel.liveTranscripts.collectAsState()
@@ -178,6 +188,12 @@ fun ScamShieldApp(
     val engineReady by settingsViewModel.engineReady.collectAsState()
     val engineMessage by settingsViewModel.engineCheckMessage.collectAsState()
     val defaultDialerRoleState by settingsViewModel.defaultDialerRoleState.collectAsState()
+    val availableAccounts by telecomPhoneViewModel.availableAccounts.collectAsState()
+    val contactsList by telecomPhoneViewModel.contacts.collectAsState()
+    val hasContactsPermission by telecomPhoneViewModel.hasContactsPermission.collectAsState()
+    val pickedContact by telecomPhoneViewModel.pickedContact.collectAsState()
+    val callHistoryList by telecomPhoneViewModel.callHistory.collectAsState()
+    val hasCallLogPermission by telecomPhoneViewModel.hasCallLogPermission.collectAsState()
     val storedDetections by dashboardViewModel.detections.collectAsState()
     val latestStoredAlert by dashboardViewModel.latestAlertUiModel.collectAsState()
     val storedDataSummary by privacyViewModel.storedDataSummary.collectAsState()
@@ -274,6 +290,22 @@ fun ScamShieldApp(
         onRequestDefaultDialerIntent = { settingsViewModel.createRequestDefaultDialerIntent() },
         onDefaultDialerRoleResult = { granted -> settingsViewModel.onDefaultDialerRoleResult(granted) },
         onOpenDefaultAppsSettings = { settingsViewModel.createDefaultAppsSettingsIntent() },
+        availableSimAccounts = availableAccounts,
+        onFormatPhoneNumber = { num -> telecomPhoneViewModel.formatPhoneNumber(num) },
+        onPlaceOutgoingCall = { num, account -> telecomPhoneViewModel.placeOutgoingCall(num, account) },
+        contacts = contactsList,
+        hasContactsPermission = hasContactsPermission,
+        pickedContact = pickedContact,
+        onRefreshContacts = { telecomPhoneViewModel.refreshContacts() },
+        onResolvePickedContact = { uri -> telecomPhoneViewModel.resolvePickedContact(uri) },
+        onClearPickedContact = { telecomPhoneViewModel.clearPickedContact() },
+        callHistoryEntries = callHistoryList,
+        hasCallLogPermission = hasCallLogPermission,
+        onRefreshCallHistory = { telecomPhoneViewModel.refreshCallHistory() },
+        onDialPrefillRequested = { num ->
+            dialPrefillNumber = num
+            openedFromDialIntent = false
+        },
         onRefreshStoredData = { privacyViewModel.loadStoredData() },
         onDeleteStoredLog = { id -> privacyViewModel.deleteDetectionLog(id) }
     )
@@ -323,6 +355,21 @@ fun CallRakshakNavHost(
     onRequestDefaultDialerIntent: () -> Intent? = { null },
     onDefaultDialerRoleResult: (Boolean) -> Unit = {},
     onOpenDefaultAppsSettings: () -> Intent? = { null },
+    availableSimAccounts: List<SimPhoneAccountOption> = emptyList(),
+    onFormatPhoneNumber: (String) -> String = { it },
+    onPlaceOutgoingCall: (String, SimPhoneAccountOption?) -> OutgoingCallResult = { _, _ ->
+        OutgoingCallResult.Failure("Telecom service unavailable in preview")
+    },
+    contacts: List<DeviceContact> = emptyList(),
+    hasContactsPermission: Boolean = false,
+    pickedContact: DeviceContact? = null,
+    onRefreshContacts: () -> Unit = {},
+    onResolvePickedContact: (Uri) -> Unit = {},
+    onClearPickedContact: () -> Unit = {},
+    callHistoryEntries: List<CallHistoryEntry> = emptyList(),
+    hasCallLogPermission: Boolean = false,
+    onRefreshCallHistory: () -> Unit = {},
+    onDialPrefillRequested: (String) -> Unit = {},
     onRefreshStoredData: () -> Unit = {},
     onDeleteStoredLog: (Long) -> Unit = {}
 ) {
@@ -379,6 +426,14 @@ fun CallRakshakNavHost(
                     },
                     onNavigateToDialer = {
                         navController.navigate(Screen.Dialer.route)
+                    },
+                    onNavigateToContacts = {
+                        onRefreshContacts()
+                        navController.navigate(Screen.Contacts.route)
+                    },
+                    onNavigateToCallHistory = {
+                        onRefreshCallHistory()
+                        navController.navigate(Screen.CallHistory.route)
                     },
                     onNavigateToDemoMode = {
                         navController.navigate(Screen.DemoMode.route)
@@ -560,9 +615,20 @@ fun CallRakshakNavHost(
                     initialNumber = dialPrefillNumber,
                     openedFromDialIntent = openedFromDialIntent,
                     roleState = defaultDialerRoleState,
+                    availableAccounts = availableSimAccounts,
+                    onFormatNumber = onFormatPhoneNumber,
+                    onPlaceCall = onPlaceOutgoingCall,
                     onRequestRoleIntent = onRequestDefaultDialerIntent,
                     onRoleResult = onDefaultDialerRoleResult,
                     onOpenDefaultAppsSettings = onOpenDefaultAppsSettings,
+                    onOpenContacts = {
+                        onRefreshContacts()
+                        navController.navigate(Screen.Contacts.route)
+                    },
+                    onOpenCallHistory = {
+                        onRefreshCallHistory()
+                        navController.navigate(Screen.CallHistory.route)
+                    },
                     onNavigateToStartVoipCall = {
                         navController.navigate(Screen.StartCall.route)
                     },
@@ -573,6 +639,90 @@ fun CallRakshakNavHost(
                             }
                         }
                     }
+                )
+            }
+
+            composable(Screen.Contacts.route) {
+                val ctx = LocalContext.current
+                ContactsScreen(
+                    contacts = contacts,
+                    hasContactsPermission = hasContactsPermission,
+                    pickedContact = pickedContact,
+                    onRefreshContacts = onRefreshContacts,
+                    onResolvePickedContactUri = onResolvePickedContact,
+                    onClearPickedContact = onClearPickedContact,
+                    onCallContact = { number ->
+                        when (val result = onPlaceOutgoingCall(number, availableSimAccounts.firstOrNull())) {
+                            is OutgoingCallResult.Placed -> Unit
+                            is OutgoingCallResult.EmergencyHandoff -> {
+                                result.intent?.let { runCatching { ctx.startActivity(it) } }
+                            }
+                            is OutgoingCallResult.Failure -> {
+                                Toast.makeText(ctx, result.reason, Toast.LENGTH_SHORT).show()
+                                onDialPrefillRequested(number)
+                                navController.navigate(Screen.Dialer.route)
+                            }
+                            OutgoingCallResult.PermissionRequired -> {
+                                onDialPrefillRequested(number)
+                                navController.navigate(Screen.Dialer.route)
+                            }
+                        }
+                    },
+                    onDialContactNumber = { number ->
+                        onDialPrefillRequested(number)
+                        navController.navigate(Screen.Dialer.route) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onInviteToVoipCall = { contact ->
+                        val roomCode = "rakshak-${(1000..9999).random()}"
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(
+                                Intent.EXTRA_TEXT,
+                                "Hi ${contact.displayName}, join me on a CallRakshak protected VoIP call with Room Code: $roomCode"
+                            )
+                        }
+                        runCatching {
+                            ctx.startActivity(Intent.createChooser(shareIntent, "Invite ${contact.displayName}"))
+                        }
+                        navController.navigate(Screen.StartCall.route)
+                    },
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(Screen.CallHistory.route) {
+                val ctx = LocalContext.current
+                CallHistoryScreen(
+                    entries = callHistoryEntries,
+                    hasCallLogPermission = hasCallLogPermission,
+                    isDefaultDialer = defaultDialerRoleState.isDefaultDialer,
+                    onRefreshCallHistory = onRefreshCallHistory,
+                    onCallBack = { number ->
+                        when (val result = onPlaceOutgoingCall(number, availableSimAccounts.firstOrNull())) {
+                            is OutgoingCallResult.Placed -> Unit
+                            is OutgoingCallResult.EmergencyHandoff -> {
+                                result.intent?.let { runCatching { ctx.startActivity(it) } }
+                            }
+                            is OutgoingCallResult.Failure -> {
+                                Toast.makeText(ctx, result.reason, Toast.LENGTH_SHORT).show()
+                                onDialPrefillRequested(number)
+                                navController.navigate(Screen.Dialer.route)
+                            }
+                            OutgoingCallResult.PermissionRequired -> {
+                                onDialPrefillRequested(number)
+                                navController.navigate(Screen.Dialer.route)
+                            }
+                        }
+                    },
+                    onOpenInDialer = { number ->
+                        onDialPrefillRequested(number)
+                        navController.navigate(Screen.Dialer.route) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onNavigateBack = { navController.popBackStack() }
                 )
             }
 
@@ -632,6 +782,8 @@ sealed class Screen(val route: String) {
     data object Onboarding : Screen("onboarding")
     data object Dashboard : Screen("dashboard")
     data object Dialer : Screen("dialer")
+    data object Contacts : Screen("contacts")
+    data object CallHistory : Screen("call_history")
     data object StartCall : Screen("start_call")
     data object ActiveCall : Screen("active_call/{roomId}/{participantName}") {
         fun createRoute(roomId: String, participantName: String): String =

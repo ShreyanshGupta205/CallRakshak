@@ -4,9 +4,11 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,23 +21,40 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CallMerge
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BluetoothAudio
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Dialpad
+import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PhoneInTalk
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SwapCalls
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,12 +65,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.scamshield.app.telecom.TelecomAudioEndpoint
+import com.scamshield.app.telecom.TelecomAudioEndpointType
+import com.scamshield.app.telecom.TelecomAudioState
 import com.scamshield.app.telecom.TelecomCallState
 import com.scamshield.app.telecom.TelecomCallUiModel
 import kotlinx.coroutines.Dispatchers
@@ -59,33 +82,62 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * Full-screen incoming & Phase 21 active SIM call interface driven exclusively by
- * real Android Telecom `Call` state in `TelecomCallRepository`.
+ * Full-screen incoming & ongoing Android Telecom SIM call interface.
+ * Handles incoming answer/reject, live duration, Mute, Speaker/Bluetooth/Wired audio
+ * endpoint routing, Hold/Resume, DTMF keypad, Call Waiting, Swap, and Merge.
  */
 @Composable
 fun TelecomInCallScreen(
     ringingCall: TelecomCallUiModel?,
     primaryCall: TelecomCallUiModel?,
+    heldCall: TelecomCallUiModel? = null,
     totalCallCount: Int,
+    audioState: TelecomAudioState = TelecomAudioState(),
+    dtmfDigits: String = "",
     onAcceptCall: (String) -> Unit,
     onRejectCall: (String) -> Unit,
     onDisconnectCall: (String) -> Unit,
+    onToggleMute: () -> Unit = {},
+    onToggleSpeakerOrAudio: () -> Unit = {},
+    onSelectAudioEndpoint: (String) -> Unit = {},
+    onToggleHold: (String) -> Unit = {},
+    onSwapCalls: () -> Unit = {},
+    onMergeCalls: (String) -> Unit = {},
+    onPlayDtmf: (String, Char) -> Unit = { _, _ -> },
+    onAddCall: () -> Unit = {},
     onCloseUi: () -> Unit
 ) {
-    val activeModel = ringingCall ?: primaryCall
+    val isCallWaiting = ringingCall != null &&
+        primaryCall != null &&
+        primaryCall.callId != ringingCall.callId
+
+    val mainModel = if (isCallWaiting) primaryCall else (ringingCall ?: primaryCall)
+    var showDtmfKeypad by remember { mutableStateOf(false) }
+    var showAudioRouteSheet by remember { mutableStateOf(false) }
+
+    if (showAudioRouteSheet && audioState.availableEndpoints.isNotEmpty()) {
+        AudioEndpointSelectorDialog(
+            audioState = audioState,
+            onSelect = { endpoint ->
+                onSelectAudioEndpoint(endpoint.id)
+                showAudioRouteSheet = false
+            },
+            onDismiss = { showAudioRouteSheet = false }
+        )
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = Color(0xFF0B1622)
     ) {
-        if (activeModel == null) {
+        if (mainModel == null) {
             EmptyTelecomCallState(onCloseUi = onCloseUi)
             return@Surface
         }
 
         val elapsedSeconds = rememberElapsedSeconds(
-            connectTimeMillis = activeModel.connectTimeMillis,
-            isActive = activeModel.state == TelecomCallState.ACTIVE
+            connectTimeMillis = mainModel.connectTimeMillis,
+            isActive = mainModel.state == TelecomCallState.ACTIVE || mainModel.state == TelecomCallState.HOLDING
         )
 
         Box(
@@ -97,32 +149,53 @@ fun TelecomInCallScreen(
                     )
                 )
                 .statusBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 28.dp)
+                .padding(horizontal = 20.dp, vertical = 20.dp)
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // Header status & call count
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // Header: Call Waiting banner, Held call banner, and primary call status
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (isCallWaiting) {
+                        val waiting = ringingCall
+                        CallWaitingBanner(
+                            waitingCall = waiting,
+                            onAnswerWaiting = { onAcceptCall(waiting.callId) },
+                            onRejectWaiting = { onRejectCall(waiting.callId) }
+                        )
+                    }
+
+                    if (heldCall != null && heldCall.callId != mainModel.callId) {
+                        HeldCallBanner(
+                            heldCall = heldCall,
+                            canMerge = mainModel.canMergeConference,
+                            onSwap = onSwapCalls,
+                            onMerge = { onMergeCalls(mainModel.callId) }
+                        )
+                    }
+
                     Text(
-                        text = if (activeModel.state == TelecomCallState.RINGING) {
-                            "INCOMING PHONE CALL"
-                        } else {
-                            activeModel.state.label.uppercase()
+                        text = when {
+                            mainModel.state == TelecomCallState.RINGING -> "INCOMING PHONE CALL"
+                            mainModel.isConference -> "CONFERENCE CALL"
+                            else -> mainModel.state.label.uppercase()
                         },
                         style = MaterialTheme.typography.labelLarge,
                         letterSpacing = 1.4.sp,
-                        color = if (activeModel.state == TelecomCallState.RINGING) {
+                        color = if (mainModel.state == TelecomCallState.RINGING) {
                             Color(0xFF80CBC4)
                         } else {
                             Color(0xFFA5D6A7)
                         }
                     )
 
-                    if (activeModel.state == TelecomCallState.ACTIVE) {
-                        Spacer(modifier = Modifier.height(6.dp))
+                    if (mainModel.state == TelecomCallState.ACTIVE || mainModel.state == TelecomCallState.HOLDING) {
                         Text(
                             text = formatDuration(elapsedSeconds),
                             style = MaterialTheme.typography.titleLarge,
@@ -131,8 +204,7 @@ fun TelecomInCallScreen(
                         )
                     }
 
-                    if (totalCallCount > 1) {
-                        Spacer(modifier = Modifier.height(6.dp))
+                    if (totalCallCount > 1 && !isCallWaiting) {
                         Text(
                             text = "$totalCallCount active Telecom calls",
                             style = MaterialTheme.typography.labelMedium,
@@ -141,54 +213,443 @@ fun TelecomInCallScreen(
                     }
                 }
 
-                // Caller identity (Photo / Contact Name / Phone Number)
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    CallerAvatar(
-                        displayTitle = activeModel.primaryTitle(),
-                        photoUri = activeModel.contactPhotoUri
-                    )
-
-                    Text(
-                        text = activeModel.primaryTitle(),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Text(
-                        text = activeModel.secondarySubtitle(),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFFB0BEC5),
-                        textAlign = TextAlign.Center
-                    )
-
-                    CellularProtectionDisclaimerCard(
-                        isCellularCall = !activeModel.isVoipAudioMode
-                    )
-                }
-
-                // Bottom Telecom call controls
-                if (activeModel.state == TelecomCallState.RINGING) {
-                    IncomingCallActionsRow(
-                        enabled = !activeModel.actionInProgress,
-                        onReject = { onRejectCall(activeModel.callId) },
-                        onAccept = { onAcceptCall(activeModel.callId) }
+                // Middle: Caller Identity or DTMF Keypad
+                if (showDtmfKeypad && mainModel.state != TelecomCallState.RINGING) {
+                    DtmfKeypadCard(
+                        dtmfDigits = dtmfDigits,
+                        onDigit = { ch -> onPlayDtmf(mainModel.callId, ch) },
+                        onClose = { showDtmfKeypad = false }
                     )
                 } else {
-                    ActiveCallDisconnectRow(
-                        isTerminal = activeModel.state.isTerminal,
-                        enabled = !activeModel.actionInProgress,
-                        onDisconnect = { onDisconnectCall(activeModel.callId) },
-                        onCloseUi = onCloseUi
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CallerAvatar(
+                            displayTitle = mainModel.primaryTitle(),
+                            photoUri = mainModel.contactPhotoUri
+                        )
+
+                        Text(
+                            text = mainModel.primaryTitle(),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            textAlign = TextAlign.Center
+                        )
+
+                        Text(
+                            text = mainModel.secondarySubtitle(),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color(0xFFB0BEC5),
+                            textAlign = TextAlign.Center
+                        )
+
+                        CellularProtectionDisclaimerCard(
+                            isCellularCall = !mainModel.isVoipAudioMode
+                        )
+                    }
+                }
+
+                // Bottom: Incoming Answer/Decline OR Ongoing 6-Action Grid + Disconnect
+                if (mainModel.state == TelecomCallState.RINGING) {
+                    IncomingCallActionsRow(
+                        enabled = !mainModel.actionInProgress,
+                        onReject = { onRejectCall(mainModel.callId) },
+                        onAccept = { onAcceptCall(mainModel.callId) }
                     )
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                    ) {
+                        if (!mainModel.state.isTerminal) {
+                            OngoingControlsGrid(
+                                call = mainModel,
+                                hasHeldCall = heldCall != null && heldCall.callId != mainModel.callId,
+                                audioState = audioState,
+                                isKeypadOpen = showDtmfKeypad,
+                                onToggleMute = onToggleMute,
+                                onToggleKeypad = { showDtmfKeypad = !showDtmfKeypad },
+                                onAudioClick = {
+                                    if (audioState.availableEndpoints.size > 2) {
+                                        showAudioRouteSheet = true
+                                    } else {
+                                        onToggleSpeakerOrAudio()
+                                    }
+                                },
+                                onToggleHold = { onToggleHold(mainModel.callId) },
+                                onAddCall = onAddCall,
+                                onSwapOrMerge = {
+                                    if (mainModel.canMergeConference) {
+                                        onMergeCalls(mainModel.callId)
+                                    } else {
+                                        onSwapCalls()
+                                    }
+                                }
+                            )
+                        }
+
+                        ActiveCallDisconnectRow(
+                            isTerminal = mainModel.state.isTerminal,
+                            enabled = !mainModel.actionInProgress,
+                            onDisconnect = { onDisconnectCall(mainModel.callId) },
+                            onCloseUi = onCloseUi
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun CallWaitingBanner(
+    waitingCall: TelecomCallUiModel,
+    onAnswerWaiting: () -> Unit,
+    onRejectWaiting: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1B3A4B))
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "CALL WAITING • ${waitingCall.primaryTitle()}",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF80CBC4)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = onRejectWaiting,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(vertical = 8.dp)
+                ) {
+                    Text("Decline", fontSize = 13.sp)
+                }
+                Button(
+                    onClick = onAnswerWaiting,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(vertical = 8.dp)
+                ) {
+                    Text("Hold & Answer", fontSize = 13.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeldCallBanner(
+    heldCall: TelecomCallUiModel,
+    canMerge: Boolean,
+    onSwap: () -> Unit,
+    onMerge: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1A2634))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "ON HOLD",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFFFCC80)
+                )
+                Text(
+                    text = heldCall.primaryTitle(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilledTonalButton(onClick = onSwap) {
+                    Icon(Icons.Default.SwapCalls, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Swap")
+                }
+                if (canMerge) {
+                    FilledTonalButton(onClick = onMerge) {
+                        Icon(Icons.AutoMirrored.Filled.CallMerge, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Merge")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OngoingControlsGrid(
+    call: TelecomCallUiModel,
+    hasHeldCall: Boolean,
+    audioState: TelecomAudioState,
+    isKeypadOpen: Boolean,
+    onToggleMute: () -> Unit,
+    onToggleKeypad: () -> Unit,
+    onAudioClick: () -> Unit,
+    onToggleHold: () -> Unit,
+    onAddCall: () -> Unit,
+    onSwapOrMerge: () -> Unit
+) {
+    val activeAudioType = audioState.activeEndpoint?.type ?: TelecomAudioEndpointType.EARPIECE
+    val audioIcon = when (activeAudioType) {
+        TelecomAudioEndpointType.SPEAKER -> Icons.AutoMirrored.Filled.VolumeUp
+        TelecomAudioEndpointType.BLUETOOTH -> Icons.Default.BluetoothAudio
+        TelecomAudioEndpointType.WIRED_HEADSET -> Icons.Default.Headset
+        else -> Icons.Default.PhoneInTalk
+    }
+    val audioLabel = when {
+        audioState.availableEndpoints.size > 2 -> audioState.activeEndpoint?.name ?: activeAudioType.label
+        activeAudioType == TelecomAudioEndpointType.SPEAKER -> "Speaker On"
+        else -> "Speaker"
+    }
+
+    val isHeld = call.state == TelecomCallState.HOLDING
+    val canHoldOrResume = call.canHold || isHeld || call.state == TelecomCallState.ACTIVE
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            CallControlTile(
+                icon = if (audioState.isMuted) Icons.Default.MicOff else Icons.Default.Mic,
+                label = if (audioState.isMuted) "Unmute" else "Mute",
+                active = audioState.isMuted,
+                enabled = true,
+                onClick = onToggleMute
+            )
+            CallControlTile(
+                icon = Icons.Default.Dialpad,
+                label = "Keypad",
+                active = isKeypadOpen,
+                enabled = true,
+                onClick = onToggleKeypad
+            )
+            CallControlTile(
+                icon = audioIcon,
+                label = audioLabel,
+                active = activeAudioType != TelecomAudioEndpointType.EARPIECE,
+                enabled = true,
+                onClick = onAudioClick
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            CallControlTile(
+                icon = if (isHeld) Icons.Default.PlayArrow else Icons.Default.Pause,
+                label = if (isHeld) "Resume" else "Hold",
+                active = isHeld,
+                enabled = canHoldOrResume && call.state != TelecomCallState.DIALING && call.state != TelecomCallState.CONNECTING,
+                onClick = onToggleHold
+            )
+            CallControlTile(
+                icon = Icons.Default.Add,
+                label = "Add Call",
+                active = false,
+                enabled = true,
+                onClick = onAddCall
+            )
+            CallControlTile(
+                icon = if (call.canMergeConference) Icons.AutoMirrored.Filled.CallMerge else Icons.Default.SwapCalls,
+                label = if (call.canMergeConference) "Merge" else "Swap",
+                active = false,
+                enabled = hasHeldCall || call.canMergeConference,
+                onClick = onSwapOrMerge
+            )
+        }
+    }
+}
+
+@Composable
+private fun CallControlTile(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(96.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(
+                    when {
+                        !enabled -> Color(0xFF15202B)
+                        active -> Color.White
+                        else -> Color(0xFF1E3247)
+                    }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = when {
+                    !enabled -> Color(0xFF546E7A)
+                    active -> Color(0xFF0D2137)
+                    else -> Color.White
+                },
+                modifier = Modifier.size(26.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = label,
+            color = if (enabled) Color.White else Color(0xFF607D8B),
+            style = MaterialTheme.typography.labelMedium,
+            textAlign = TextAlign.Center,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun DtmfKeypadCard(
+    dtmfDigits: String,
+    onDigit: (Char) -> Unit,
+    onClose: () -> Unit
+) {
+    val rows = listOf(
+        listOf('1', '2', '3'),
+        listOf('4', '5', '6'),
+        listOf('7', '8', '9'),
+        listOf('*', '0', '#')
+    )
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF13263A))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = dtmfDigits.ifBlank { "DTMF Keypad" },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold
+                )
+                TextButton(onClick = onClose) {
+                    Text("Hide", color = Color(0xFF80CBC4))
+                }
+            }
+
+            rows.forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    row.forEach { digit ->
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1F3852))
+                                .clickable { onDigit(digit) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = digit.toString(),
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AudioEndpointSelectorDialog(
+    audioState: TelecomAudioState,
+    onSelect: (TelecomAudioEndpoint) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Select Audio Output") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                audioState.availableEndpoints.forEach { endpoint ->
+                    val isSelected = endpoint.id == audioState.activeEndpoint?.id
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelect(endpoint) }
+                            .padding(horizontal = 10.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = endpoint.name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                        )
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Selected",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
 }
 
 @Composable
@@ -213,7 +674,7 @@ private fun CallerAvatar(
 
     Box(
         modifier = Modifier
-            .size(116.dp)
+            .size(96.dp)
             .clip(CircleShape)
             .background(Color(0xFF1E3A5F)),
         contentAlignment = Alignment.Center
@@ -231,7 +692,7 @@ private fun CallerAvatar(
             if (initial != null) {
                 Text(
                     text = initial.toString(),
-                    fontSize = 44.sp,
+                    fontSize = 38.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
                 )
@@ -240,7 +701,7 @@ private fun CallerAvatar(
                     imageVector = Icons.Default.Person,
                     contentDescription = "Caller",
                     tint = Color.White,
-                    modifier = Modifier.size(56.dp)
+                    modifier = Modifier.size(48.dp)
                 )
             }
         }
@@ -252,19 +713,19 @@ private fun CellularProtectionDisclaimerCard(isCellularCall: Boolean) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp),
+            .padding(top = 6.dp),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF15293E))
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.Top
         ) {
             Icon(
                 imageVector = Icons.Default.Info,
                 contentDescription = null,
                 tint = Color(0xFFFFCC80),
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -359,7 +820,7 @@ private fun ActiveCallDisconnectRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 24.dp),
+            .padding(bottom = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (isTerminal) {
@@ -374,16 +835,16 @@ private fun ActiveCallDisconnectRow(
                 onClick = { if (enabled) onDisconnect() },
                 containerColor = Color(0xFFD32F2F),
                 contentColor = Color.White,
-                modifier = Modifier.size(72.dp),
+                modifier = Modifier.size(68.dp),
                 shape = CircleShape
             ) {
                 Icon(
                     imageVector = Icons.Default.CallEnd,
                     contentDescription = "End Call",
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(30.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = "End Call",
                 color = Color.White,

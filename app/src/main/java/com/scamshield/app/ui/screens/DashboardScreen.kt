@@ -37,6 +37,8 @@ fun DashboardScreen(
     isDefaultDialer: Boolean = false,
     onNavigateToStartCall: () -> Unit = {},
     onNavigateToDialer: () -> Unit = {},
+    onNavigateToContacts: () -> Unit = {},
+    onNavigateToCallHistory: () -> Unit = {},
     onNavigateToDemoMode: () -> Unit = {},
     onNavigateToScamAlert: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
@@ -216,12 +218,35 @@ fun DashboardScreen(
                 icon = Icons.Default.Dialpad,
                 title = "Phone Dialer & Default App",
                 subtitle = if (isDefaultDialer) {
-                    "Active Default Phone App • Ready for ACTION_DIAL"
+                    "Active Default Phone App • Keypad & Telecom Calls"
                 } else {
-                    "Configure ROLE_DIALER & tel: intent handler"
+                    "Numeric Dial Pad, ROLE_DIALER & SIM Calls"
                 },
                 onClick = onNavigateToDialer
             )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                NavigationCard(
+                    modifier = Modifier.weight(1f),
+                    icon = Icons.Default.Contacts,
+                    title = "Contacts",
+                    subtitle = "Local phonebook",
+                    onClick = onNavigateToContacts
+                )
+
+                NavigationCard(
+                    modifier = Modifier.weight(1f),
+                    icon = Icons.Default.Call,
+                    title = "Call History",
+                    subtitle = "Recent SIM calls",
+                    onClick = onNavigateToCallHistory
+                )
+            }
 
             Spacer(modifier = Modifier.height(24.dp))
 

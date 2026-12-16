@@ -1,86 +1,107 @@
 # CallRakshak
 
-**Real-Time On-Device Scam Call Protection for Two-Way LiveKit Calls (English, Hindi & Hinglish)**
+**Default Android Phone / Dialer + Real-Time On-Device Scam Protection for Two-Way LiveKit VoIP Calls (English, Hindi & Hinglish)**
 
-CallRakshak transforms and extends the open-source [ScamShield](https://github.com/MuddySheep/scamshield) Android application (MIT License) with two-person **LiveKit WebRTC** calling, **independent dual-stream PCM capture**, **offline `sherpa-onnx` speech recognition** (`Silero VAD` + `Whisper Tiny INT8`), **local Hindi/English/Hinglish normalization**, and a **12-category speaker- and negation-aware scam risk engine**.
+CallRakshak combines a genuine Android Telecom Default Phone / Dialer application (`RoleManager.ROLE_DIALER`, `InCallService`, `TelecomManager.placeCall`, Contacts, and `CallLog`) with the open-source [ScamShield](https://github.com/MuddySheep/scamshield) foundation (MIT License), two-person **LiveKit WebRTC** calling, **independent dual-stream PCM capture**, **offline `sherpa-onnx` speech recognition** (`Silero VAD` + `Whisper Tiny INT8`), **local Hindi/English/Hinglish normalization**, and a **12-category speaker- and negation-aware scam risk engine**.
 
-> **Scope & Honesty Note:** CallRakshak monitors **its own LiveKit WebRTC calls** where both local microphone audio and remote incoming WebRTC audio are accessible independently. It does **not** claim to intercept or monitor ordinary cellular carrier calls.
+> **Scope & Honesty Note (Android Privacy Boundary):**
+> - **Ordinary Cellular / SIM Calls (`InCallService`):** Android does not grant ordinary third-party apps `CAPTURE_AUDIO_OUTPUT` to tap raw cellular call downlink audio. During cellular calls, CallRakshak explicitly displays `CELLULAR CALL ACTIVE / LIVE CONVERSATION ANALYSIS UNAVAILABLE / NUMBER-BASED OR OTHER SUPPORTED PROTECTION ONLY` and never simulates or fakes live cellular speech analysis.
+> - **Protected LiveKit VoIP Calls:** On-device dual-stream `sherpa-onnx` transcription and scam warnings operate strictly inside CallRakshak's own LiveKit WebRTC calls, where local mic (`Stream A`) and remote decoded audio (`Stream B`) are legitimately accessible.
 
 ---
 
 ## System Architecture
 
 ```mermaid
-flowchart LR
-    A["Local Mic (Stream A)"] -->|AudioProcessorInterface capturePostProcessor| Q1["Bounded RAM Queue A (16 kHz Mono)"]
-    B["Remote WebRTC Audio (Stream B)"] -->|AudioProcessorInterface renderPreProcessor| Q2["Bounded RAM Queue B (16 kHz Mono)"]
-    Q1 --> V1["Silero VAD + sherpa-onnx Whisper Tiny INT8 (USER)"]
-    Q2 --> V2["Silero VAD + sherpa-onnx Whisper Tiny INT8 (CALLER)"]
-    V1 --> N["Local HinglishNormalizer (Devanagari / Roman Hindi / English)"]
-    V2 --> N
-    N --> E["CallRakshakRiskEngine (12 Scam Categories, Speaker & Negation Aware)"]
-    E --> C["RealTimeProtectionCoordinator"]
-    C --> UI["ScamAlertScreen / ActiveCall Banner + Haptics + Metadata-Only Room DB"]
+flowchart TB
+    UI["Jetpack Compose UI (Dashboard, Dial Pad, Contacts, Call History, Active VoIP, Privacy)"]
+
+    subgraph TELECOM["Android Default Phone App (Cellular SIM)"]
+        ROLE["RoleManager.ROLE_DIALER + ACTION_DIAL (tel:)"]
+        OUT["TelecomOutgoingCallManager (TelecomManager.placeCall + Emergency Handoff)"]
+        ICS["DefaultDialerInCallService (@AndroidEntryPoint InCallService)"]
+        REPO["TelecomCallRepository + TelecomNotificationManager (CallStyle / API 34+ CallEndpoint)"]
+        INUI["InCallActivity (Accept/Reject, Mute, Keypad DTMF, Speaker/BT, Hold, Waiting, Swap/Merge)"]
+        ICS --> REPO --> INUI
+    end
+
+    subgraph VOIP["Protected Two-Way LiveKit VoIP + Local AI"]
+        LK["LiveKitCallManager (WebRTC + E2EE)"]
+        PIP["DualAudioPipeline (Stream A Mic + Stream B Remote PCM 16 kHz)"]
+        ASR["DualSpeechRecognitionCoordinator (Silero VAD + sherpa-onnx Whisper Tiny INT8)"]
+        NORM["HinglishNormalizer + CallRakshakRiskEngine (12 Categories)"]
+        PROT["RealTimeProtectionCoordinator -> ScamAlertScreen / Metadata-Only Room DB"]
+        LK --> PIP --> ASR --> NORM --> PROT
+    end
+
+    UI --> TELECOM
+    UI --> VOIP
 ```
 
-Detailed module breakdown: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Detailed module & privacy boundary breakdown: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ---
 
 ## Key Features
 
-- **Two-Way LiveKit Calling (`io.livekit:livekit-android:2.32.0`):** Room creation/joining, local Python token service (`server/token_server.py`), microphone publish, remote audio subscribe, mute/unmute, speakerphone, reconnect handling, and optional client-side E2EE (`BaseKeyProvider` / `E2EEOptions`).
-- **Independent Dual-Stream PCM Capture:** Captures `Stream A` (local mic) via `capturePostProcessor` and `Stream B` (remote WebRTC render audio) via `renderPreProcessor`, resampling to `16 kHz` mono into bounded drop-oldest RAM queues (`BoundedAudioQueue`).
-- **100% Offline Speech Recognition (`sherpa-onnx 2.0.4`):** Bundled `silero_vad.int8.onnx` (0.21 MB) + `whisper-tiny` INT8 (`tiny-encoder.int8.onnx` 12.9 MB, `tiny-decoder.int8.onnx` 89.9 MB, `tiny-tokens.txt` 0.82 MB) running completely on-device with zero cloud STT calls.
-- **Hindi, English & Hinglish Normalization:** Maps Devanagari Hindi, Roman Hindi, and English expressions (e.g., *"आपका अकाउंट ब्लॉक हो जाएगा"*, *"Aapka account block ho jayega"*, *"Your account will be blocked"*) to shared concepts while preserving original transcripts, speaker identity, and negations (including Hindi SOV order such as *"OTP kisi ko mat batana"*).
-- **12-Category Context-Aware Risk Engine:** Detects OTP requests, PIN/password requests, bank impersonation, police impersonation, digital arrest threats, false urgency, courier/customs impersonation, screen-sharing instructions, remote-access app requests, suspicious UPI payments, QR-code payment manipulation, and threats/intimidation.
-- **Privacy Centre & Security Audit:** Verifies zero audio/transcript persistence, enforces `wss://`/`https://` in release builds, and accurately documents what LiveKit SFU/TURN signalling vs. E2EE media observes.
+### 1. Android Default Phone / Dialer (`com.callrakshak.app`)
+- **Default Dialer Role (`RoleManager.ROLE_DIALER` / API 26–28 fallback):** Explains capabilities and privacy limits before prompting, refreshes status on resume, handles user decline gracefully, and falls back to Android Default Apps settings.
+- **`ACTION_DIAL` & `tel:` Deep Links:** Cold-start and warm `onNewIntent` (`singleTop`) parsing pre-populates numbers into the numeric dial pad cleanly.
+- **Full Outgoing Dial Pad:** Formatted number entry, 12-key keypad (`+` long-press on `0`, long-press backspace clear), country-code helper chips (`+91`, `+1`, `+44`), multi-SIM `PhoneAccountHandle` selector, Airplane Mode & missing-SIM checks, lazy `CALL_PHONE` request, and safe handoff of emergency codes (`112`, `911`, `100`, etc.) to Android's native emergency handler.
+- **Incoming & Ongoing Call Experience (`DefaultDialerInCallService` + `InCallActivity`):**
+  - Lockscreen incoming screen (`USE_FULL_SCREEN_INTENT`, `setShowWhenLocked`, `setTurnScreenOn`) and `CallStyle` notification actions.
+  - Real `ContactsContract.PhoneLookup` caller name & photo resolution.
+  - Ongoing controls: **Mute/Unmute**, **Speaker / Earpiece / Bluetooth / Wired Headset** routing (Android 14+ `CallEndpoint` + Android 8–13 `CallAudioState`), **Hold / Resume**, **DTMF keypad** (`playDtmfTone`/`stopDtmfTone`), **Call Waiting** (`Hold & Answer` / `Decline`), **Add Call**, **Swap**, and **Merge/Conference**.
+- **Local Contacts & Call History:**
+  - Single-contact `ACTION_PICK` fallback (works without granting full address book read) + searchable phonebook when `READ_CONTACTS` is granted, with **Call via SIM**, **Open in Dial Pad**, and **Invite to CallRakshak VoIP**.
+  - Lazy-permission `CallLog.Calls` reader with Incoming / Outgoing / Missed / Rejected filters and 1-tap return call. No SMS permissions (`READ_SMS`/`RECEIVE_SMS`/`SEND_SMS`) are requested.
+
+### 2. LiveKit Protected VoIP & Offline Scam Guard
+- **Two-Way LiveKit Calling (`io.livekit:livekit-android:2.32.0`):** Room creation/joining, local Python token service (`server/token_server.py` with dynamic LAN WebSocket resolution), optional E2EE, mute/unmute, speaker routing, reconnect handling.
+- **Independent Dual-Stream PCM + Offline `sherpa-onnx 2.0.4`:** `Silero VAD` (`0.21 MB`) + `Whisper Tiny INT8` (`~103 MB` bundled offline ONNX models), capturing `Stream A` (`USER`) and `Stream B` (`CALLER`) independently.
+- **Local Hinglish Normalizer & 12-Category Risk Engine:** Understands Devanagari Hindi, Roman Hindi, and English with speaker/negation awareness under 3 seconds.
 
 ---
 
-## Setup & Installation
+## Screenshots (Captured on Android Emulator API 36)
 
-### 1. Build & Install the Android APK
+| Dashboard | Dial Pad | Ongoing SIM Call | DTMF Keypad | Contacts | Call History |
+|---|---|---|---|---|---|
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Dial Pad](docs/screenshots/dial_pad.png) | ![Ongoing Call](docs/screenshots/ongoing_call.png) | ![DTMF](docs/screenshots/ongoing_dtmf.png) | ![Contacts](docs/screenshots/contacts.png) | ![Call History](docs/screenshots/call_history.png) |
 
-Prerequisites: JDK 17/21 and Android SDK (API 36, Build-Tools 35/36, Platform-Tools).
+---
 
+## Default Dialer Setup & Permissions Guide
+
+1. Install [app-debug.apk](app/build/outputs/apk/debug/app-debug.apk) (`adb install -r app/build/outputs/apk/debug/app-debug.apk`) on Android 8.0+ (API 26+).
+2. Complete initial onboarding and grant required protection permissions (`READ_PHONE_STATE`, `RECORD_AUDIO`, `POST_NOTIFICATIONS`).
+3. Open **Settings → Default Phone App** (or **Phone Dialer & Default App**) → tap **Set as Default Phone App** and approve CallRakshak in the Android system chooser.
+4. *(Optional, requested only when opened)*:
+   - **`CALL_PHONE`:** Outgoing calls via `TelecomManager.placeCall`.
+   - **`READ_CONTACTS`:** Full searchable phonebook and caller name/photo lookup (single-contact picker works without it).
+   - **`READ_CALL_LOG`:** Recent Incoming/Outgoing/Missed/Rejected cellular history.
+
+### Build Commands
 ```powershell
-# Build debug APK and run all unit/UI tests
+# Run full JVM & Robolectric UI test suite + Debug APK
 .\gradlew.bat testDebugUnitTest assembleDebug
 
-# Install on connected Android 8.0+ (API 26+) device
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+# Build R8-minified Release APK & AAB (requires Android lint cache or online Gradle)
+.\gradlew.bat assembleRelease bundleRelease
 ```
-
-### 2. Start Self-Hosted LiveKit & Local Token Server (For Two-Device Live Calls)
-
-```powershell
-# Terminal 1: Start local LiveKit SFU (requires Docker)
-cd server
-docker compose up
-
-# Terminal 2: Start local Python token server (uses Python stdlib only)
-$env:LIVEKIT_WS_URL = "ws://<YOUR_PC_LAN_IP>:7880"
-python token_server.py
-```
-
-On two Android phones on the same Wi-Fi, open **CallRakshak -> Start / Join Protected Call -> Self-Hosted Server & E2EE Options**:
-- **LiveKit WebSocket URL:** `ws://<YOUR_PC_LAN_IP>:7880`
-- **Local Token Server URL:** `http://<YOUR_PC_LAN_IP>:8080`
-- Enter the same **Room Name** (and optional shared **E2EE Passphrase**) on both phones.
 
 ---
 
-## Testing & Benchmark Summary
+## Testing Summary & Known Limitations
 
-See [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md) and [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md) for full details:
-- **Android Automated Suite:** 25/25 unit, Robolectric Compose UI, audio pipeline, privacy auditor, and dataset benchmark tests passing; `assembleDebug` and `compileDebugAndroidTestKotlin` passing.
-- **Python Token Server Suite:** 2/2 tests passing (`server/test_token_server.py`).
-- **22-Call Synthetic Audio Benchmark (`sherpa-onnx` Whisper Tiny INT8 + Risk Engine):**
-  - ASR init: `733.7 ms`; ASR latency: avg `767.8 ms`, max `1014.3 ms`
-  - Risk engine latency: avg `2.14 ms`
-  - Clean transcript accuracy: `22/22` (`100.0%`, `0` FP, `0` FN)
-  - Noisy SAPI-to-Whisper ASR accuracy: `21/22` (`95.5%`, `0` FP, `1` FN on US-English TTS mispronunciation of pure Roman Hindi)
+See [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md) for full metrics:
+- **Android Automated Suite:** **42/42** JVM & Robolectric Compose UI tests passed across 18 suites; **1/1** instrumented test passed on `emulator-5554`.
+- **Python Token Server:** **3/3** unit tests passed.
+- **Live Emulator Verification:** Verified `ROLE_DIALER`, cold/warm `ACTION_DIAL` `tel:` intents, simulated GSM incoming Accept/Decline, outgoing `TelecomManager.placeCall` (`CONNECTING -> DIALING -> ACTIVE`), Mute, Hold/Resume, DTMF keypad, real `CallLog.Calls` display, and two-emulator LiveKit VoIP (`Stream A` + `Stream B`).
+- **Known Limitations (Honest Scope):**
+  1. **Physical Hardware Verification Pending:** Real carrier SIM audio across two physical phones, dual-SIM hardware cards, Bluetooth HFP headset switching, and hardware battery/thermal profiling have not yet been executed on physical phones in this environment.
+  2. **Cellular Conversation AI Boundary:** Live AI transcription stays disabled on carrier SIM calls due to Android platform `CAPTURE_AUDIO_OUTPUT` restrictions.
+  3. **Release Lint Offline Cache:** Offline R8 `assembleRelease` & `bundleRelease` require `-x lintVital*` when `com.android.tools.lint:lint-gradle:31.12.3` is not in the local offline cache.
 
 ---
 
