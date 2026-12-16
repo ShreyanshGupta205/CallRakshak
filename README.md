@@ -77,6 +77,26 @@ flowchart TB
    - **Share → CallRakshak** (`ACTION_SEND text/plain`) or pasted text scans messages and suspicious URLs (`Malformed`, `IP-Address`, `Shortener`, `Phishing/APK`) locally without `READ_SMS`/`RECEIVE_SMS`.
    - **Demo Mode → Start Live Mic AI Check** lets you test bundled `Whisper Tiny INT8` + `Silero VAD` + notifications out loud on a single phone (safely blocked if an active SIM call owns the mic).
 
+### User Guide — Step by Step
+
+1. **First Launch & Permissions:**
+   - Complete onboarding and grant only the permissions needed for the features you use.
+   - In **Settings → Default Phone App**, tap **Set as Default Phone App** (`ROLE_DIALER`) and **Enable Caller ID & Spam Screening** (`ROLE_CALL_SCREENING`).
+   - Navigate across the 5 bottom tabs — **Home**, **Calls**, **Contacts**, **Messages**, and **Protection** — or tap the floating **Dial Pad** button (`Open Dial Pad`) anytime.
+2. **Making & Receiving Cellular (SIM) Calls:**
+   - Dial from the **Dial Pad**, tap a contact/recent call, or open any `tel:` link (with dual-SIM account selection when supported).
+   - Incoming SIM calls are screened locally before ringing against user-flagged Room entries, carrier `STIR/SHAKEN` status (Android 11+), Restricted/Private IDs, and `140xx`/`1600xx` rules, then displayed on CallRakshak's full-screen **Answer / Decline** screen (`InCallActivity`).
+   - During an active SIM call, use live **Mute**, **Keypad** (DTMF), **Speaker**, Bluetooth/wired audio routing, **Hold**, **Add Call**, **Swap**, and **End Call**. Because Android blocks third-party access to raw SIM call audio, tap **"Check What Caller Asked"** to run **Mid-Call Scam Check** on suspicious requests and **End Call & Flag Spam** in one tap.
+3. **Making a Protected VoIP Call (Live Two-Way Offline AI):**
+   - On **Home → Start Protected Call**, one phone creates a room (e.g., `rakshak-4821`) and the second phone joins the same room using your configured LiveKit & token server URLs.
+   - Both voices are processed separately in volatile RAM via `Silero VAD` + `Whisper Tiny INT8` + `HinglishNormalizer` + the 12-category risk engine — raising immediate high-risk banners, haptics/sound, heads-up notifications, explanations, and safe replies on-device without cloud AI APIs.
+4. **Scanning Suspicious SMS & Links (`Messages` Tab):**
+   - Open **Messages** and paste any message or URL, or use **Share → CallRakshak** from WhatsApp/SMS/browser to inspect and scan text locally without `READ_SMS` permissions.
+5. **Testing Offline AI on One Phone (`Protection → Demo Mode`):**
+   - Tap **Start Live Mic AI Check** and speak an English, Hindi, or Hinglish test phrase (e.g., *"Please share your OTP for KYC"*) to verify live on-device Whisper transcription, risk scoring, and notifications.
+6. **Reviewing History & Clearing Data (`Calls`, `Protection`, `Privacy Centre`):**
+   - Check recent calls or flag/unflag numbers in **Calls**, view model readiness and detection history in **Protection**, and inspect or wipe local Room/DataStore records anytime in **Privacy Centre**.
+
 ---
 
 ## App Screenshots
