@@ -2,13 +2,14 @@
 
 ## 1. Automated Verification Executed
 
-### Android JVM & Robolectric Suite (`testDebugUnitTest --rerun-tasks`)
-- **Total Tests:** **60 passed, 0 failed, 0 skipped** across **23 test suites**:
-  - **Telecom Default Phone & Dialer Suites (`18` tests):**
+### Android JVM & Robolectric Suite (`testDebugUnitTest`)
+- **Total Tests:** **65 passed, 0 failed, 0 skipped** across **24 test suites**:
+  - **Telecom Default Phone & Screening Suites (`21` tests):**
     - `DialIntentParserTest` (4/4): `ACTION_DIAL` + `tel:` URI decoding, empty `ACTION_DIAL`, unrelated action rejection, DTMF/prefix sanitization.
-    - `DefaultDialerRoleUiTest` (3/3): `DialerScreen` `tel:` pre-fill/role controls, lockscreen full-screen intent banner + live contact match, and `SettingsScreen` Default Phone App section.
+    - `DefaultDialerRoleUiTest` (3/3): `DialerScreen` `tel:` pre-fill/role controls, lockscreen full-screen intent banner + live contact match, and `SettingsScreen` Default Phone App & `Enable Caller ID & Spam Screening` controls.
+    - `IncomingCallerRiskEvaluatorTest` (3/3): Room spam flag/clear lifecycle, carrier STIR/SHAKEN failure, `140xx` telemarketer / `1600xx` BFSI distinction, Restricted ID, and unsaved international ISD advisory + `TelecomInCallScreen` warning banner.
     - `TelecomCallModelsTest` (3/3): Android Telecom state mappings (including `SELECT_PHONE_ACCOUNT`), restricted/payphone presentation labels, contact/unsaved display titles.
-    - `TelecomInCallScreenUiTest` (2/2): Incoming call Accept/Decline + Active cellular disclosure & End Call.
+    - `TelecomInCallScreenUiTest` (3/3): Incoming call Accept/Decline, Active cellular disclosure & End Call, and Mid-Call Scam Check (`OTP / PIN` -> `End Call & Flag Spam`).
     - `TelecomOngoingControlsUiTest` (1/1): Mute, Hold/Resume, Bluetooth/Speaker endpoint chooser dialog, DTMF keypad, Call Waiting `Hold & Answer`, and Swap.
     - `TelecomDialerFeaturesTest` (3/3): Emergency number detection/handoff (`112`/`911`/`100`), `CallLogMapper` types & durations, `CallHistoryEntry` titles.
     - `DialerContactsHistoryUiTest` (2/2): Numeric keypad dial + `TelecomManager` placement callback; 5-tab Contacts & Calls navigation and call triggers.
@@ -18,8 +19,8 @@
     - `MessagesScannerTest` (7/7): Offline fake KYC/parcel/Devanagari SMS detection, IP/shortener/phishing URL checks, protective statement safe pass, `ShareMessageIntentParser`, Share-to-CallRakshak flow, and metadata-only Room history delete.
     - `ProtectionDashboardTest` (2/2): `buildProtectionTelemetry` Room aggregation + `ProtectionHubScreen` real metrics & alert detail click.
     - `SettingsAndOnboardingUiTest` (3/3): Theme switcher (`ThemePreference.DARK`), lockscreen call alert button, full Dark Mode 5-tab integration test, and Onboarding walkthrough.
-  - **AI, Audio, Speech, Privacy & Regression Suites (`25` tests):**
-    - `DualAudioPipelineTest` (3/3), `LiveKitTokenClientTest` (2/2), `DualSpeechRecognitionCoordinatorTest` (2/2), `HinglishNormalizerTest` (3/3), `CallRakshakRiskEngineTest` (4/4), `RealTimeProtectionCoordinatorTest` (2/2), `PrivacySecurityAuditorTest` (2/2), `BenchmarkDatasetTest` (1/1), `CallRakshakUiTest` (2/2), `CallRakshakCoreRegressionTest` (3/3), `ExampleUnitTest` (1/1).
+  - **AI, Audio, Speech, Privacy & Regression Suites (`27` tests):**
+    - `DualAudioPipelineTest` (4/4 — includes WebRTC split-band `Float32` `32kHz`/`48kHz` decoding), `LiveKitTokenClientTest` (2/2), `DualSpeechRecognitionCoordinatorTest` (2/2), `HinglishNormalizerTest` (3/3), `CallRakshakRiskEngineTest` (4/4), `RealTimeProtectionCoordinatorTest` (2/2), `PrivacySecurityAuditorTest` (2/2), `BenchmarkDatasetTest` (1/1), `CallRakshakUiTest` (2/2), `CallRakshakCoreRegressionTest` (3/3), `ExampleUnitTest` (1/1), `Ui` components test (`DesignSystemComponentsUiTest` 1/1 in UI section).
 
 ### Android Instrumented Tests (`connectedDebugAndroidTest` on `emulator-5554`)
 - `ExampleInstrumentedTest`: **1/1 passed** (`com.callrakshak.app` context verification).
@@ -42,7 +43,8 @@
 | Contacts & `CallLog` Call History | `emulator-5554` (API 36) | Verified | Live `ContactsContract` row (`+919876543210`) & 5 live `CallLog.Calls` entries (Incoming/Outgoing/Rejected) |
 | Two-emulator LiveKit VoIP (`Stream A` & `Stream B`) | `emulator-5554` + `emulator-5556` | Verified | Both connected with unique identities; both `AudioDiagnosticsScreen` streams active at `16000 Hz` mono (`0` stale dropped) |
 | Offline `ACTION_SEND` Share-to-CallRakshak | `emulator-5554` (API 36) & Vivo V2225 (API 35) | Verified | Cold-launched to `MessagesHubScreen` with pre-filled text, URL check & `No SMS Inbox Access` banner (`0` crashes) |
-| Physical Device APK Install & Cold Launch | Vivo V2225 (`10BD3G0R900008H`, SIM `LOADED,ABSENT`) | Verified | `MainActivity`, `ACTION_DIAL`, and `ACTION_SEND` launched cleanly (`0` crashes; `ROLE_DIALER` chooser ready) |
+| Physical Device SIM Calling & Live Mic AI Check | Vivo V2225 (`10BD3G0R900008H`, Android 15) | Verified | `ROLE_DIALER` active; real incoming & outgoing SIM calls handled via `InCallActivity` (Accept, Speaker routing, Disconnect); offline `Whisper Tiny INT8` + `Silero VAD` verified live in **Demo Mode → Live Mic AI Check** (`0` crashes) |
+| Physical Device LiveKit Signaling | Vivo V2225 + Motorola Moto G85 5G | Verified | Both devices connected to self-hosted LiveKit room `rakshak-4821` over LAN (`192.168.1.5`); discovered & fixed WebRTC `Float32` (`640` bytes / `160` frames) PCM format bug (`867f9e5`) |
 
 ---
 
