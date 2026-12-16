@@ -3,7 +3,9 @@ package com.scamshield.app.calling
 import android.content.Context
 import android.media.AudioManager
 import android.util.Log
+import com.scamshield.app.BuildConfig
 import com.scamshield.app.audio.DualAudioPipeline
+import com.scamshield.app.privacy.PrivacySecurityAuditor
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.livekit.android.AudioOptions
 import io.livekit.android.ConnectOptions
@@ -128,6 +130,17 @@ class LiveKitCallManager @Inject constructor(
                     connectionState = CallConnectionState.ERROR,
                     errorMessage = "LiveKit WebSocket URL is required.",
                     statusDetail = "Missing server URL"
+                )
+            }
+            return
+        }
+
+        if (!BuildConfig.DEBUG && !PrivacySecurityAuditor.isSecureTransportOrLocalDev(resolvedWsUrl)) {
+            _sessionState.update {
+                it.copy(
+                    connectionState = CallConnectionState.ERROR,
+                    errorMessage = "Insecure ws:// URL blocked in release builds. Use wss://.",
+                    statusDetail = "Insecure transport blocked"
                 )
             }
             return

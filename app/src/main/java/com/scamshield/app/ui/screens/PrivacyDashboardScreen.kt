@@ -81,6 +81,7 @@ fun PrivacyDashboardScreen(
     val context = LocalContext.current
     val storageStats by viewModel.storageStats.collectAsState()
     val networkStats by viewModel.networkStats.collectAsState()
+    val auditResult by viewModel.auditResult.collectAsState()
 
     Scaffold(
         topBar = {
@@ -108,8 +109,8 @@ fun PrivacyDashboardScreen(
                 viewModel.refresh()
                 Toast.makeText(
                     context,
-                    "Local DB: ${storageStats.detectionLogCount} logs (${storageStats.formattedTotal})",
-                    Toast.LENGTH_SHORT
+                    "DB: ${storageStats.detectionLogCount} logs | Audio files: ${auditResult.complianceReport.noAudioFilesFound} | RAM queues: ${auditResult.localAudioQueueSize}/${auditResult.remoteAudioQueueSize}",
+                    Toast.LENGTH_LONG
                 ).show()
             },
             onDeleteAllLogs = {
