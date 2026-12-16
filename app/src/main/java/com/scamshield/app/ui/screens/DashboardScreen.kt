@@ -34,7 +34,9 @@ fun DashboardScreen(
     isProtectionEnabled: Boolean = true,
     detectionCount: Int = 0,
     latestThreatLevel: ThreatLevel? = null,
+    isDefaultDialer: Boolean = false,
     onNavigateToStartCall: () -> Unit = {},
+    onNavigateToDialer: () -> Unit = {},
     onNavigateToDemoMode: () -> Unit = {},
     onNavigateToScamAlert: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
@@ -206,6 +208,20 @@ fun DashboardScreen(
                     onClick = { showHowItWorksDialog = true }
                 )
             }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            NavigationCard(
+                modifier = Modifier.fillMaxWidth(),
+                icon = Icons.Default.Dialpad,
+                title = "Phone Dialer & Default App",
+                subtitle = if (isDefaultDialer) {
+                    "Active Default Phone App • Ready for ACTION_DIAL"
+                } else {
+                    "Configure ROLE_DIALER & tel: intent handler"
+                },
+                onClick = onNavigateToDialer
+            )
 
             Spacer(modifier = Modifier.height(24.dp))
 

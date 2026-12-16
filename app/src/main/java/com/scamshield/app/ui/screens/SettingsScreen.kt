@@ -1,8 +1,11 @@
 package com.scamshield.app.ui.screens
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +28,7 @@ import com.scamshield.app.BuildConfig
 import com.scamshield.app.data.preferences.SensitivityLevel
 import com.scamshield.app.data.preferences.UserPreferencesData
 import com.scamshield.app.speech.SpeechEngineStatus
+import com.scamshield.app.telecom.DefaultDialerRoleState
 
 /**
  * Real Settings screen persisted via UserPreferencesRepository & live sherpa-onnx engine status.
@@ -45,9 +49,61 @@ fun SettingsScreen(
     onTwoPartyConsentChange: (Boolean) -> Unit = {},
     onSaveCallDefaults: (displayName: String, liveKitUrl: String, tokenServerUrl: String) -> Unit = { _, _, _ -> },
     onVerifyEngine: () -> Unit = {},
+    defaultDialerRoleState: DefaultDialerRoleState = DefaultDialerRoleState(),
+    onRequestDefaultDialerIntent: () -> Intent? = { null },
+    onDefaultDialerRoleResult: (Boolean) -> Unit = {},
+    onOpenDefaultAppsSettings: () -> Intent? = { null },
     onNavigateBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    var showDialerRoleDialog by remember { mutableStateOf(false) }
+
+    val roleLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        onDefaultDialerRoleResult(result.resultCode == Activity.RESULT_OK)
+    }
+
+    if (showDialerRoleDialog) {
+        AlertDialog(
+            onDismissRequest = { showDialerRoleDialog = false },
+            title = { Text("Default Phone App Role") },
+            text = {
+                Text(
+                    "Allow CallRakshak to handle system Phone intents (ACTION_DIAL / tel:) " +
+                        "and Telecom calls as your Default Phone app.\n\n" +
+                        "Live AI speech analysis remains restricted to supported VoIP calls; " +
+                        "ordinary cellular call audio is not captured."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDialerRoleDialog = false
+                        val roleIntent = onRequestDefaultDialerIntent()
+                        if (roleIntent != null) {
+                            runCatching { roleLauncher.launch(roleIntent) }.onFailure {
+                                onOpenDefaultAppsSettings()?.let { fallback ->
+                                    runCatching { context.startActivity(fallback) }
+                                }
+                            }
+                        } else {
+                            onOpenDefaultAppsSettings()?.let { fallback ->
+                                runCatching { context.startActivity(fallback) }
+                            }
+                        }
+                    }
+                ) {
+                    Text("Request Default Role")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDialerRoleDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 
     var displayName by remember(preferences.displayName) { mutableStateOf(preferences.displayName) }
     var liveKitUrl by remember(preferences.liveKitServerUrl) { mutableStateOf(preferences.liveKitServerUrl) }
@@ -198,6 +254,84 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Save Calling Defaults")
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            SettingsSection(title = "Default Phone App") {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = if (defaultDialerRoleState.isDefaultDialer) {
+                                Icons.Default.CheckCircle
+                            } else {
+                                Icons.Default.PhoneAndroid
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp),
+                            tint = if (defaultDialerRoleState.isDefaultDialer) {
+                                Color(0xFF4CAF50)
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
+                        )
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (defaultDialerRoleState.isDefaultDialer) {
+                                    "CallRakshak (Active Default)"
+                                } else {
+                                    "Not Default Phone App"
+                                },
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = defaultDialerRoleState.statusMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    defaultDialerRoleState.lastResultNote?.let { note ->
+                        Text(
+                            text = note,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    if (!defaultDialerRoleState.isDefaultDialer && defaultDialerRoleState.isRoleSupported) {
+                        Button(
+                            onClick = { showDialerRoleDialog = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Set as Default Phone App")
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            val intent = onOpenDefaultAppsSettings()
+                            if (intent != null) {
+                                runCatching { context.startActivity(intent) }.onFailure {
+                                    Toast.makeText(
+                                        context,
+                                        "Unable to open System Default Apps Settings",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Open System Default Apps Settings")
                     }
                 }
             }

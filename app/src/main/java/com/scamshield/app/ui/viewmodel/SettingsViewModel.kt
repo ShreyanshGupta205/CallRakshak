@@ -7,7 +7,10 @@ import com.scamshield.app.data.preferences.UserPreferencesData
 import com.scamshield.app.data.preferences.UserPreferencesRepository
 import com.scamshield.app.speech.DualSpeechRecognitionCoordinator
 import com.scamshield.app.speech.OfflineSpeechBackend
+import android.content.Intent
 import com.scamshield.app.speech.SpeechEngineStatus
+import com.scamshield.app.telecom.DefaultDialerRoleManager
+import com.scamshield.app.telecom.DefaultDialerRoleState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,8 +28,12 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     private val userPreferencesRepository: UserPreferencesRepository,
     private val speechBackend: OfflineSpeechBackend,
-    private val speechCoordinator: DualSpeechRecognitionCoordinator
+    private val speechCoordinator: DualSpeechRecognitionCoordinator,
+    private val defaultDialerRoleManager: DefaultDialerRoleManager
 ) : ViewModel() {
+
+    val defaultDialerRoleState: StateFlow<DefaultDialerRoleState> =
+        defaultDialerRoleManager.roleState
 
     val preferences: StateFlow<UserPreferencesData> = userPreferencesRepository.userPreferences
         .stateIn(
@@ -97,4 +104,18 @@ class SettingsViewModel @Inject constructor(
             userPreferencesRepository.setTokenServerUrl(tokenServerUrl)
         }
     }
+
+    fun refreshDefaultDialerStatus() {
+        defaultDialerRoleManager.refreshStatus()
+    }
+
+    fun createRequestDefaultDialerIntent(): Intent? =
+        defaultDialerRoleManager.createRequestRoleIntent()
+
+    fun onDefaultDialerRoleResult(granted: Boolean) {
+        defaultDialerRoleManager.onRoleRequestResult(granted)
+    }
+
+    fun createDefaultAppsSettingsIntent(): Intent =
+        defaultDialerRoleManager.createDefaultAppsSettingsIntent()
 }
