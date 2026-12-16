@@ -200,7 +200,8 @@ class HinglishNormalizer @Inject constructor() {
             }
         }
         if (entities.isNotEmpty() && GLOBAL_ADVISORY_NEGATION_REGEX.containsMatchIn(canonical)) {
-            negated.addAll(entities)
+            val safeAdvisoryTargets = setOf("OTP", "PIN_PASSWORD", "SCREEN_SHARE", "REMOTE_APP", "QR_CODE")
+            negated.addAll(entities.intersect(safeAdvisoryTargets))
         }
         return negated
     }
@@ -347,6 +348,7 @@ class HinglishNormalizer @Inject constructor() {
             Regex("\\b(opka|apka|aapka|aapke|aapki)\\b") to "your",
             Regex("\\b(apna|apne|apni)\\b") to "your",
             Regex("\\b(ho jayega|ho jaega|ho jiga|hojaega|ho jayegi|ban jayega)\\b") to "will be",
+            Regex("\\b(kisi ko mat batana|kisiko mat batana|kisi ko mat bolna|kisi ko nahi batana)\\b") to "do not tell anyone",
             Regex("\\b(batao|bataiye|btaiye|batayen|bataye|batana|bata do|de do|boliye)\\b") to "share",
             Regex("\\b(bhejo|bhejiye|bhejna|bhej do)\\b") to "send",
             Regex("\\b(jaldi|turant|abhi|foran|fatafat)\\b") to "immediately",
@@ -366,7 +368,7 @@ class HinglishNormalizer @Inject constructor() {
         )
 
         private val GLOBAL_ADVISORY_NEGATION_REGEX = Regex(
-            """(\b(never|do not|don't|dont|avoid|should never|will never)\b.{0,40}\b(share|tell|give|install|download|send|pay|scan|click|disclose)\b)|(\b(share|tell|give|install|download|send|pay|scan)\b.{0,20}\b(never|do not|don't|dont|mat|nahi)\b)""",
+            """\b(never|will never|should never|do not|don't|dont|avoid)\b.{0,35}\b(ask for|ask you for|share|give|install|download|scan)\b.{0,45}\b(otp|pin|cvv|password|screen|anydesk|any desk|teamviewer|team viewer|remote|qr)\b""",
             RegexOption.IGNORE_CASE
         )
 
@@ -376,7 +378,7 @@ class HinglishNormalizer @Inject constructor() {
             "BANK" to Regex("""\b(bank|rbi|sbi|hdfc|icici|axis|account|kyc|credit card|debit card)\b"""),
             "POLICE" to Regex("""\b(police|cbi|ncb|ed|cyber crime|cyber cell|inspector|officer|customs|court|magistrate|warrant)\b"""),
             "COURIER" to Regex("""\b(courier|parcel|fedex|dhl|bluedart|india post|package|drugs|illegal)\b"""),
-            "REMOTE_APP" to Regex("""\b(anydesk|teamviewer|quicksupport|rustdesk|supremo|ultraviewer|remote access|remote control)\b"""),
+            "REMOTE_APP" to Regex("""\b(anydesk|any desk|teamviewer|team viewer|quicksupport|rustdesk|supremo|ultraviewer|remote access|remote control)\b"""),
             "SCREEN_SHARE" to Regex("""\b(screen share|screen sharing|share screen|share your screen)\b"""),
             "UPI" to Regex("""\b(upi|gpay|google pay|phonepe|paytm|bhim|upi id|collect request)\b"""),
             "QR_CODE" to Regex("""\b(qr|qr code|scan code|scan qr)\b"""),
@@ -401,11 +403,11 @@ class HinglishNormalizer @Inject constructor() {
         )
 
         private val NEGATED_TARGET_PATTERNS = mapOf(
-            "OTP" to Regex("""(\b(never|do not|don't|dont|avoid)\b.{0,25}\b(share|tell|give|send)\b.{0,20}\b(otp|verification code)\b)|(\b(otp|verification code)\b.{0,30}\b(never|do not|don't|dont|avoid)\b.{0,20}\b(share|tell|give|send)\b)"""),
-            "PIN_PASSWORD" to Regex("""(\b(never|do not|don't|dont|avoid)\b.{0,25}\b(share|tell|give)\b.{0,20}\b(pin|password|cvv)\b)|(\b(pin|password|cvv)\b.{0,30}\b(never|do not|don't|dont|avoid)\b.{0,20}\b(share|tell|give)\b)"""),
-            "SCREEN_SHARE" to Regex("""(\b(never|do not|don't|dont|avoid)\b.{0,25}\b(share|turn on)\b.{0,20}\b(screen)\b)|(\b(screen)\b.{0,30}\b(never|do not|don't|dont|avoid)\b.{0,20}\b(share|turn on)\b)"""),
-            "REMOTE_APP" to Regex("""(\b(never|do not|don't|dont|avoid)\b.{0,25}\b(install|download|use)\b.{0,25}\b(screen|remote|anydesk|teamviewer)\b)|(\b(screen|remote|anydesk|teamviewer)\b.{0,30}\b(never|do not|don't|dont|avoid)\b.{0,20}\b(install|download|use)\b)"""),
-            "QR_CODE" to Regex("""(\b(never|do not|don't|dont|avoid)\b.{0,25}\b(scan)\b.{0,20}\b(qr)\b)|(\b(qr)\b.{0,30}\b(never|do not|don't|dont|avoid)\b.{0,20}\b(scan)\b)""")
+            "OTP" to Regex("""(\b(never|will never|do not|don't|dont|avoid)\b.{0,45}\b(ask for|share|tell|give|send)\b.{0,35}\b(otp|verification code)\b)|(\b(otp|verification code)\b.{0,30}\b(never|do not|don't|dont|avoid)\b.{0,20}\b(share|tell|give|send)\b)"""),
+            "PIN_PASSWORD" to Regex("""(\b(never|will never|do not|don't|dont|avoid)\b.{0,45}\b(ask for|share|tell|give)\b.{0,35}\b(pin|password|cvv)\b)|(\b(pin|password|cvv)\b.{0,30}\b(never|do not|don't|dont|avoid)\b.{0,20}\b(share|tell|give)\b)"""),
+            "SCREEN_SHARE" to Regex("""(\b(never|will never|do not|don't|dont|avoid)\b.{0,55}\b(ask for|share|turn on)\b.{0,55}\b(screen)\b)|(\b(screen)\b.{0,30}\b(never|do not|don't|dont|avoid)\b.{0,20}\b(share|turn on)\b)"""),
+            "REMOTE_APP" to Regex("""(\b(never|will never|do not|don't|dont|avoid)\b.{0,45}\b(ask for|install|download|use)\b.{0,45}\b(screen|remote|anydesk|any desk|teamviewer|team viewer)\b)|(\b(screen|remote|anydesk|any desk|teamviewer|team viewer)\b.{0,30}\b(never|do not|don't|dont|avoid)\b.{0,20}\b(install|download|use)\b)"""),
+            "QR_CODE" to Regex("""(\b(never|will never|do not|don't|dont|avoid)\b.{0,45}\b(ask for|scan)\b.{0,30}\b(qr)\b)|(\b(qr)\b.{0,30}\b(never|do not|don't|dont|avoid)\b.{0,20}\b(scan)\b)""")
         )
 
         private val SHARE_VERB_REGEX = Regex("""\b(share|tell|give|read|send|enter|confirm|verify|provide)\b""")

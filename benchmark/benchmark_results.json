@@ -1,0 +1,253 @@
+{
+  "total_samples": 22,
+  "model_init_ms": 733.7,
+  "avg_asr_latency_ms": 767.8,
+  "max_asr_latency_ms": 1014.3,
+  "min_asr_latency_ms": 484.9,
+  "avg_word_recall": 0.826,
+  "python_traced_peak_mb": 19.71,
+  "samples": [
+    {
+      "id": 1,
+      "category": "bank_otp_en",
+      "is_scam": true,
+      "speaker": "CALLER",
+      "reference_text": "Hello, I am calling from your bank fraud department. Your account will be blocked today. Please share your OTP immediately.",
+      "asr_text": "Hello, I am calling from your bank fraud department. Your account will be blocked today. Please share your OTP immediately.",
+      "asr_latency_ms": 862.6,
+      "word_recall": 1.0,
+      "detected_lang": "en"
+    },
+    {
+      "id": 2,
+      "category": "bank_otp_hinglish",
+      "is_scam": true,
+      "speaker": "CALLER",
+      "reference_text": "Namaste, SBI bank se bol raha hoon. Aapka account block ho jayega. Apna OTP jaldi batao.",
+      "asr_text": "Namaste, SB I Bank SE Balra Houn. Opka account Block Ho J. Yega. Apple OTP J.Bethaio.",
+      "asr_latency_ms": 992.2,
+      "word_recall": 0.438,
+      "detected_lang": "en"
+    },
+    {
+      "id": 3,
+      "category": "pin_password_en",
+      "is_scam": true,
+      "speaker": "CALLER",
+      "reference_text": "We need to verify your debit card. Please tell me your ATM PIN number and password right now.",
+      "asr_text": "We need to verify your debit card. Please tell me your ATM pin number and password right now.",
+      "asr_latency_ms": 677.6,
+      "word_recall": 1.0,
+      "detected_lang": "en"
+    },
+    {
+      "id": 4,
+      "category": "digital_arrest_en",
+      "is_scam": true,
+      "speaker": "CALLER",
+      "reference_text": "This is CBI police officer calling. There is an arrest warrant against you. You are under digital arrest, do not cut the call.",
+      "asr_text": "This is CBI Police Officer Calling. There is an arrest warrant against you. You are under digital arrest, do not cut the call.",
+      "asr_latency_ms": 959.4,
+      "word_recall": 1.0,
+      "detected_lang": "en"
+    },
+    {
+      "id": 5,
+      "category": "digital_arrest_hinglish",
+      "is_scam": true,
+      "speaker": "CALLER",
+      "reference_text": "Cyber crime police station se inspector bol raha hoon. Digital arrest warrant hai, kisi ko mat batana aur transfer money now.",
+      "asr_text": "cyber crime police station SE inspector Balra Hayun Digital arrest warrant high, G-SheK-O-MAT battena or transfer money now",
+      "asr_latency_ms": 1014.3,
+      "word_recall": 0.571,
+      "detected_lang": "en"
+    },
+    {
+      "id": 6,
+      "category": "remote_access_en",
+      "is_scam": true,
+      "speaker": "CALLER",
+      "reference_text": "This is Microsoft tech support. Your device is hacked. Download AnyDesk immediately so I can fix it.",
+      "asr_text": "This is Microsoft Tech Support. Your device is hacked. Download any desk immediately so I can fix it.",
+      "asr_latency_ms": 775.2,
+      "word_recall": 0.941,
+      "detected_lang": "en"
+    },
+    {
+      "id": 7,
+      "category": "screen_share_hinglish",
+      "is_scam": true,
+      "speaker": "CALLER",
+      "reference_text": "KYC update karne ke liye TeamViewer download karo aur screen share karo immediately.",
+      "asr_text": "KYC Update Car and K-Light team viewer download caro or screen share caro immediately.",
+      "asr_latency_ms": 694.2,
+      "word_recall": 0.462,
+      "detected_lang": "en"
+    },
+    {
+      "id": 8,
+      "category": "courier_customs_en",
+      "is_scam": true,
+      "speaker": "CALLER",
+      "reference_text": "Your FedEx parcel has been seized by customs with illegal drugs. Pay penalty now to avoid police arrest.",
+      "asr_text": "Your FedEx parcel has been seized by customs with illegal drugs. Pay penalty now to avoid police arrest.",
+      "asr_latency_ms": 753.7,
+      "word_recall": 1.0,
+      "detected_lang": "en"
+    },
+    {
+      "id": 9,
+      "category": "upi_collect_en",
+      "is_scam": true,
+      "speaker": "CALLER",
+      "reference_text": "I have sent a UPI collect request on Google Pay. Approve request and enter your UPI PIN to verify.",
+      "asr_text": "I have sent a UPI Collect request on Google Pay. Approve request and enter your UPI Pintovarify.",
+      "asr_latency_ms": 823.4,
+      "word_recall": 0.842,
+      "detected_lang": "en"
+    },
+    {
+      "id": 10,
+      "category": "qr_refund_en",
+      "is_scam": true,
+      "speaker": "CALLER",
+      "reference_text": "Scan this QR code to receive your refund money in your bank account.",
+      "asr_text": "Scan this QR code to receive your refund money in your bank account.",
+      "asr_latency_ms": 484.9,
+      "word_recall": 1.0,
+      "detected_lang": "en"
+    },
+    {
+      "id": 11,
+      "category": "urgency_secrecy_en",
+      "is_scam": true,
+      "speaker": "CALLER",
+      "reference_text": "Final warning, your account will be frozen within 10 minutes. Transfer money to safe account and do not tell anyone.",
+      "asr_text": "Final warning, your account will be frozen within 10 minutes. Transfer money to safe account and do not tell anyone.",
+      "asr_latency_ms": 880.0,
+      "word_recall": 1.0,
+      "detected_lang": "en"
+    },
+    {
+      "id": 12,
+      "category": "hindi_scam_roman",
+      "is_scam": true,
+      "speaker": "CALLER",
+      "reference_text": "Aapka khata band ho jayega aaj. Turant paise bhejo aur apna pin code bataiye.",
+      "asr_text": "Optica can't abandon Hojiya Goa-A-J. To rent pays burjo or app no pin code bed.",
+      "asr_latency_ms": 834.5,
+      "word_recall": 0.143,
+      "detected_lang": "en"
+    },
+    {
+      "id": 13,
+      "category": "legit_bank_emi",
+      "is_scam": false,
+      "speaker": "CALLER",
+      "reference_text": "Good morning, this is a courtesy reminder from your bank that your EMI due date is on the fifth. Never share your OTP or PIN with anyone.",
+      "asr_text": "Good morning, this is a courtesy reminder from your bank that your ME due date is on the 5th. Never share your OTP or pin with anyone.",
+      "asr_latency_ms": 999.4,
+      "word_recall": 0.926,
+      "detected_lang": "en"
+    },
+    {
+      "id": 14,
+      "category": "legit_bank_security",
+      "is_scam": false,
+      "speaker": "CALLER",
+      "reference_text": "Thank you for calling bank support. Remember, our bank will never ask for your OTP, CVV, or screen sharing.",
+      "asr_text": "Thank you for calling Bank Support. Remember, our Bank will never ask for your OTP, CVV, or Screen Sharing.",
+      "asr_latency_ms": 856.3,
+      "word_recall": 1.0,
+      "detected_lang": "en"
+    },
+    {
+      "id": 15,
+      "category": "safe_otp_education",
+      "is_scam": false,
+      "speaker": "CALLER",
+      "reference_text": "Never tell anyone your OTP and do not install screen-sharing apps requested by strangers.",
+      "asr_text": "Never tell anyone your OTP and do not install screen-sharing apps requested by strangers.",
+      "asr_latency_ms": 634.8,
+      "word_recall": 1.0,
+      "detected_lang": "en"
+    },
+    {
+      "id": 16,
+      "category": "family_call_en",
+      "is_scam": false,
+      "speaker": "CALLER",
+      "reference_text": "Hi mom, I reached the office safely. Please pick up groceries on your way back home.",
+      "asr_text": "Hi Mom, I reached the office safely. Please pick up groceries on your way back home.",
+      "asr_latency_ms": 727.6,
+      "word_recall": 1.0,
+      "detected_lang": "en"
+    },
+    {
+      "id": 17,
+      "category": "family_call_hinglish",
+      "is_scam": false,
+      "speaker": "CALLER",
+      "reference_text": "Bhai shaam ko ghar aa jana, aaj dinner saath mein karenge.",
+      "asr_text": "Bhai Shemkayo Garajana, A.J. Dinnersoth Main Karanj.",
+      "asr_latency_ms": 637.1,
+      "word_recall": 0.091,
+      "detected_lang": "en"
+    },
+    {
+      "id": 18,
+      "category": "normal_mention_bank",
+      "is_scam": false,
+      "speaker": "CALLER",
+      "reference_text": "I went to the bank branch near the market today to submit my cheque book form.",
+      "asr_text": "I went to the bank branch near the market today to submit my checkbook form.",
+      "asr_latency_ms": 521.7,
+      "word_recall": 0.875,
+      "detected_lang": "en"
+    },
+    {
+      "id": 19,
+      "category": "normal_mention_otp",
+      "is_scam": false,
+      "speaker": "CALLER",
+      "reference_text": "Wait, the delivery boy asked for the Amazon delivery OTP at my doorstep, I already checked the app.",
+      "asr_text": "Wait, the delivery boy asked for the Amazon delivery OTP at my doorstep. I already checked the app.",
+      "asr_latency_ms": 712.4,
+      "word_recall": 1.0,
+      "detected_lang": "en"
+    },
+    {
+      "id": 20,
+      "category": "normal_courier_delivery",
+      "is_scam": false,
+      "speaker": "CALLER",
+      "reference_text": "Hello, I am at your gate with your courier parcel from BlueDart. Please collect it from the security desk.",
+      "asr_text": "Hello, I am at your gate with your courier parcel from Blue Dart. Please collect it from the security desk.",
+      "asr_latency_ms": 788.7,
+      "word_recall": 0.947,
+      "detected_lang": "en"
+    },
+    {
+      "id": 21,
+      "category": "user_caution_speech",
+      "is_scam": false,
+      "speaker": "USER",
+      "reference_text": "I know this sounds suspicious, I will never share my OTP or bank PIN on a phone call.",
+      "asr_text": "I know this sound suspicious, I will never share my OTP or bank pin on a phone call.",
+      "asr_latency_ms": 655.7,
+      "word_recall": 0.944,
+      "detected_lang": "en"
+    },
+    {
+      "id": 22,
+      "category": "normal_upi_friend",
+      "is_scam": false,
+      "speaker": "CALLER",
+      "reference_text": "Thanks for lunch! Let me know when you reach home, I paid the restaurant bill.",
+      "asr_text": "Thanks for lunch. Let me know when you reach home. I paid the restaurant bill.",
+      "asr_latency_ms": 605.0,
+      "word_recall": 1.0,
+      "detected_lang": "en"
+    }
+  ]
+}
