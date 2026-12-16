@@ -142,6 +142,16 @@
             </intent-filter>
         </service>
 
+        <!-- Android Telecom CallScreeningService for local spam/scam number screening -->
+        <service
+            android:name=".telecom.CallRakshakCallScreeningService"
+            android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
+
         <!-- Call Monitor Foreground Service -->
         <service
             android:name=".service.CallMonitorService"

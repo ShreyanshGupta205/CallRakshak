@@ -14,6 +14,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.content.ContextCompat
 import com.scamshield.app.R
+import com.scamshield.app.model.ThreatLevel
 import com.scamshield.app.ui.incall.InCallActivity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -143,10 +144,22 @@ class TelecomNotificationManager @Inject constructor(
             REQ_REJECT
         )
 
+        val isSpam = targetCall.spamRiskLevel != null && targetCall.spamRiskLevel >= ThreatLevel.MEDIUM
+        val notifTitle = if (isSpam) {
+            "Suspected Spam: ${targetCall.primaryTitle()}"
+        } else {
+            targetCall.primaryTitle()
+        }
+        val notifBody = if (isSpam) {
+            targetCall.spamReason ?: targetCall.secondarySubtitle()
+        } else {
+            targetCall.secondarySubtitle()
+        }
+
         return NotificationCompat.Builder(context, CHANNEL_INCOMING_CALL)
             .setSmallIcon(R.drawable.ic_shield)
-            .setContentTitle(targetCall.primaryTitle())
-            .setContentText(targetCall.secondarySubtitle())
+            .setContentTitle(notifTitle)
+            .setContentText(notifBody)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

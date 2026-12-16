@@ -3,6 +3,7 @@ package com.scamshield.app.telecom
 import android.os.Build
 import android.telecom.Call
 import android.telecom.TelecomManager
+import com.scamshield.app.model.ThreatLevel
 
 /**
  * Lifecycle states mapped from Android Telecom `Call.STATE_*`.
@@ -75,7 +76,10 @@ data class TelecomCallUiModel(
     val canMergeConference: Boolean = false,
     val isConference: Boolean = false,
     val disconnectReason: String? = null,
-    val actionInProgress: Boolean = false
+    val actionInProgress: Boolean = false,
+    val spamRiskLevel: ThreatLevel? = null,
+    val spamReason: String? = null,
+    val isVerifiedCallerId: Boolean = false
 ) {
     fun primaryTitle(): String {
         return when {

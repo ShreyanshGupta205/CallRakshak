@@ -1,12 +1,16 @@
 package com.scamshield.app.service
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.scamshield.app.MainActivity
 import com.scamshield.app.R
 import com.scamshield.app.detection.ThreatAssessment
@@ -227,6 +231,71 @@ class AlertNotificationManager @Inject constructor(
         return sb.toString().trim()
     }
 
+    private fun canPostNotifications(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /**
+     * Posts a live Android heads-up notification during VoIP scam detection.
+     */
+    fun showLiveScamNotification(
+        headline: String,
+        category: String,
+        reason: String,
+        level: ThreatLevel
+    ) {
+        if (!canPostNotifications()) {
+            Log.w("AlertNotif", "POST_NOTIFICATIONS denied; skipping live scam alert notification")
+            return
+        }
+        val channel = if (level >= ThreatLevel.HIGH) CHANNEL_CRITICAL else CHANNEL_HIGH
+        val notifId = if (level >= ThreatLevel.HIGH) NOTIFICATION_ID_CRITICAL else NOTIFICATION_ID_HIGH
+        val contentIntent = createContentIntent()
+
+        val notification = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_alert)
+            .setContentTitle("$headline ($category)")
+            .setContentText(reason)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(reason))
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true)
+            .setColorized(true)
+            .setColor(if (level >= ThreatLevel.HIGH) 0xFFDC2626.toInt() else 0xFFD97706.toInt())
+            .build()
+
+        runCatching { notificationManager.notify(notifId, notification) }
+    }
+
+    /**
+     * Posts an immediate local warning notification when CallScreeningService flags an incoming SIM caller.
+     */
+    fun showSpamCallerNotification(
+        callerLabel: String,
+        reason: String,
+        level: ThreatLevel
+    ) {
+        if (!canPostNotifications()) return
+        val channel = if (level >= ThreatLevel.HIGH) CHANNEL_HIGH else CHANNEL_MEDIUM
+        val notification = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_alert)
+            .setContentTitle("Suspected Spam Caller: $callerLabel")
+            .setContentText(reason)
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$callerLabel — $reason"))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setContentIntent(createContentIntent())
+            .setAutoCancel(true)
+            .build()
+
+        runCatching { notificationManager.notify(NOTIFICATION_ID_SPAM_CALLER, notification) }
+    }
+
     private fun createContentIntent(): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -262,6 +331,7 @@ class AlertNotificationManager @Inject constructor(
         private const val NOTIFICATION_ID_CRITICAL = 2001
         private const val NOTIFICATION_ID_HIGH = 2002
         private const val NOTIFICATION_ID_MEDIUM = 2003
+        private const val NOTIFICATION_ID_SPAM_CALLER = 2004
 
         const val EXTRA_SHOW_ALERT_DETAILS = "show_alert_details"
         const val ACTION_END_CALL_FROM_NOTIFICATION = "com.scamshield.action.END_CALL_FROM_NOTIFICATION"

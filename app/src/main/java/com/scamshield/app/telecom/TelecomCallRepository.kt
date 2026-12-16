@@ -33,13 +33,15 @@ interface TelecomAudioControlDelegate {
  */
 @Singleton
 class TelecomCallRepository @Inject constructor(
-    private val callerLookupHelper: CallerLookupHelper
+    private val callerLookupHelper: CallerLookupHelper,
+    private val callerRiskEvaluator: IncomingCallerRiskEvaluator
 ) {
     private data class TrackedCall(
         val id: String,
         val call: Call,
         val callback: Call.Callback,
         var contactInfo: CallerContactInfo = CallerContactInfo(),
+        var riskVerdict: CallerRiskVerdict = CallerRiskVerdict(),
         var lastActionMillis: Long = 0L
     )
 
@@ -304,12 +306,34 @@ class TelecomCallRepository @Inject constructor(
 
     private fun refreshContactInfoAsync(call: Call) {
         val number = TelecomCallMapper.extractPhoneNumber(call)
-        if (number.isBlank()) return
+        val details = call.details
+        val presentation = details?.handlePresentation ?: TelecomManager.PRESENTATION_UNKNOWN
+        val verificationStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            details?.callerNumberVerificationStatus
+        } else {
+            null
+        }
+        val isIncoming = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            details?.callDirection == Call.Details.DIRECTION_INCOMING
+        } else {
+            TelecomCallMapper.mapState(TelecomCallMapper.readPlatformState(call)) == TelecomCallState.RINGING
+        }
         repoScope.launch {
-            val contact = callerLookupHelper.lookupByNumber(number)
+            val contact = if (number.isNotBlank()) callerLookupHelper.lookupByNumber(number) else CallerContactInfo()
+            val verdict = if (isIncoming || number.isNotBlank()) {
+                callerRiskEvaluator.evaluateIncomingCall(
+                    rawNumber = number,
+                    verificationStatus = verificationStatus,
+                    isSavedContact = contact.isSavedContact,
+                    presentation = presentation
+                )
+            } else {
+                CallerRiskVerdict()
+            }
             val entry = trackedCalls[call] ?: return@launch
-            if (entry.contactInfo != contact) {
+            if (entry.contactInfo != contact || entry.riskVerdict != verdict) {
                 entry.contactInfo = contact
+                entry.riskVerdict = verdict
                 publishSnapshot()
             }
         }
@@ -391,7 +415,10 @@ class TelecomCallRepository @Inject constructor(
             canMergeConference = canMerge,
             isConference = isConference,
             disconnectReason = details?.disconnectCause?.label?.toString()?.takeIf { it.isNotBlank() },
-            actionInProgress = inFlight
+            actionInProgress = inFlight,
+            spamRiskLevel = entry.riskVerdict.riskLevel,
+            spamReason = entry.riskVerdict.reason,
+            isVerifiedCallerId = entry.riskVerdict.isVerifiedCallerId
         )
     }
 

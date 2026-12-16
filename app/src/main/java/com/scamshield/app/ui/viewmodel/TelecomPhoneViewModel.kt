@@ -7,6 +7,7 @@ import com.scamshield.app.telecom.CallHistoryEntry
 import com.scamshield.app.telecom.CallHistoryRepository
 import com.scamshield.app.telecom.ContactsRepository
 import com.scamshield.app.telecom.DeviceContact
+import com.scamshield.app.telecom.IncomingCallerRiskEvaluator
 import com.scamshield.app.telecom.OutgoingCallResult
 import com.scamshield.app.telecom.SimPhoneAccountOption
 import com.scamshield.app.telecom.TelecomOutgoingCallManager
@@ -25,7 +26,8 @@ import javax.inject.Inject
 class TelecomPhoneViewModel @Inject constructor(
     private val outgoingCallManager: TelecomOutgoingCallManager,
     private val contactsRepository: ContactsRepository,
-    private val callHistoryRepository: CallHistoryRepository
+    private val callHistoryRepository: CallHistoryRepository,
+    private val callerRiskEvaluator: IncomingCallerRiskEvaluator
 ) : ViewModel() {
 
     private val _availableAccounts = MutableStateFlow<List<SimPhoneAccountOption>>(emptyList())
@@ -91,6 +93,18 @@ class TelecomPhoneViewModel @Inject constructor(
         }
         viewModelScope.launch {
             _callHistory.value = callHistoryRepository.loadRecentCalls()
+        }
+    }
+
+    fun reportNumberAsSpam(phoneNumber: String) {
+        viewModelScope.launch {
+            callerRiskEvaluator.reportNumberAsSpam(phoneNumber)
+        }
+    }
+
+    fun markNumberSafe(phoneNumber: String) {
+        viewModelScope.launch {
+            callerRiskEvaluator.markNumberSafe(phoneNumber)
         }
     }
 

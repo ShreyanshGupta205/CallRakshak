@@ -25,7 +25,9 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Report
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -111,6 +113,8 @@ fun CallHistoryScreen(
     onCallBack: (String) -> Unit = {},
     onOpenInDialer: (String) -> Unit = {},
     onOpenContactDetails: (String) -> Unit = {},
+    onReportSpam: (String) -> Unit = {},
+    onMarkNumberSafe: (String) -> Unit = {},
     onNavigateBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -234,6 +238,45 @@ fun CallHistoryScreen(
                             Icon(Icons.Default.Person, contentDescription = null)
                             Spacer(Modifier.width(RakshakSpacing.xs))
                             Text("Contact Details")
+                        }
+                        if (localRisk == null) {
+                            OutlinedButton(
+                                onClick = {
+                                    val target = detail.phoneNumber
+                                    inspectedEntry = null
+                                    onReportSpam(target)
+                                    Toast.makeText(
+                                        context,
+                                        "Flagged $target locally as Spam / Scam",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(RakshakRadius.md)
+                            ) {
+                                Icon(Icons.Default.Report, contentDescription = null)
+                                Spacer(Modifier.width(RakshakSpacing.xs))
+                                Text("Report Spam / Scam")
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = {
+                                    val target = detail.phoneNumber
+                                    inspectedEntry = null
+                                    onMarkNumberSafe(target)
+                                    Toast.makeText(
+                                        context,
+                                        "Marked $target safe locally",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(RakshakRadius.md)
+                            ) {
+                                Icon(Icons.Default.VerifiedUser, contentDescription = null)
+                                Spacer(Modifier.width(RakshakSpacing.xs))
+                                Text("Mark Caller Safe")
+                            }
                         }
                     }
                 }

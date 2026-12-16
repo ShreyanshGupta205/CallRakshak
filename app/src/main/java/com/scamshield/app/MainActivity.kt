@@ -360,6 +360,8 @@ fun ScamShieldApp(
         callHistoryEntries = callHistoryList,
         hasCallLogPermission = hasCallLogPermission,
         onRefreshCallHistory = { telecomPhoneViewModel.refreshCallHistory() },
+        onReportCallAsSpam = { num -> telecomPhoneViewModel.reportNumberAsSpam(num) },
+        onMarkCallNumberSafe = { num -> telecomPhoneViewModel.markNumberSafe(num) },
         onDialPrefillRequested = { num ->
             dialPrefillNumber = num
             openedFromDialIntent = false
@@ -444,6 +446,8 @@ fun CallRakshakNavHost(
     callHistoryEntries: List<CallHistoryEntry> = emptyList(),
     hasCallLogPermission: Boolean = false,
     onRefreshCallHistory: () -> Unit = {},
+    onReportCallAsSpam: (String) -> Unit = {},
+    onMarkCallNumberSafe: (String) -> Unit = {},
     onDialPrefillRequested: (String) -> Unit = {},
     latestSharedTextEvent: SharedTextEvent? = null,
     messageInputText: String? = null,
@@ -935,6 +939,8 @@ fun CallRakshakNavHost(
                     onOpenContactDetails = {
                         navigateTopTab(Screen.Contacts.route)
                     },
+                    onReportSpam = onReportCallAsSpam,
+                    onMarkNumberSafe = onMarkCallNumberSafe,
                     onNavigateBack = { navController.popBackStack() }
                 )
             }

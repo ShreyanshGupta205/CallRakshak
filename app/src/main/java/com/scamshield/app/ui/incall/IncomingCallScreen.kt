@@ -79,11 +79,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.scamshield.app.model.ThreatLevel
 import com.scamshield.app.telecom.TelecomAudioEndpoint
 import com.scamshield.app.telecom.TelecomAudioEndpointType
 import com.scamshield.app.telecom.TelecomAudioState
 import com.scamshield.app.telecom.TelecomCallState
 import com.scamshield.app.telecom.TelecomCallUiModel
+import com.scamshield.app.ui.components.BannerTone
+import com.scamshield.app.ui.components.WarningBanner
 import com.scamshield.app.ui.theme.CrimsonAlert
 import com.scamshield.app.ui.theme.BackgroundDark
 import com.scamshield.app.ui.theme.SurfaceDark
@@ -288,6 +291,30 @@ fun TelecomInCallScreen(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                 )
                             }
+                        } else if (mainModel.isVerifiedCallerId && mainModel.spamRiskLevel == null) {
+                            Surface(
+                                shape = RoundedCornerShape(RakshakRadius.pill),
+                                color = Color(0xFF143D33)
+                            ) {
+                                Text(
+                                    text = "Carrier Verified Caller ID",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF6EE7B7),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        if (mainModel.spamRiskLevel != null && mainModel.spamRiskLevel >= ThreatLevel.MEDIUM) {
+                            WarningBanner(
+                                title = "SUSPECTED SPAM / SCAM CALLER",
+                                reason = mainModel.spamReason ?: "Caller matched local spam or verification risk indicators.",
+                                tone = if (mainModel.spamRiskLevel >= ThreatLevel.HIGH) {
+                                    BannerTone.HIGH_RISK
+                                } else {
+                                    BannerTone.WARNING
+                                }
+                            )
                         }
 
                         CellularProtectionDisclaimerCard(

@@ -91,8 +91,22 @@ fun StartCallScreen(
                 )
         )
     }
-    var serverUrl by remember(initialServerUrl) { mutableStateOf(initialServerUrl) }
-    var tokenServerUrl by remember(initialTokenServerUrl) { mutableStateOf(initialTokenServerUrl) }
+    val resolvedInitialWs = remember(isEmulator, initialServerUrl) {
+        if (!isEmulator && initialServerUrl.contains("10.0.2.2")) {
+            "ws://127.0.0.1:7880"
+        } else {
+            initialServerUrl
+        }
+    }
+    val resolvedInitialToken = remember(isEmulator, initialTokenServerUrl) {
+        if (!isEmulator && initialTokenServerUrl.contains("10.0.2.2")) {
+            "http://127.0.0.1:8080"
+        } else {
+            initialTokenServerUrl
+        }
+    }
+    var serverUrl by remember(resolvedInitialWs) { mutableStateOf(resolvedInitialWs) }
+    var tokenServerUrl by remember(resolvedInitialToken) { mutableStateOf(resolvedInitialToken) }
     var manualToken by remember { mutableStateOf("") }
     var e2eePassphrase by remember { mutableStateOf("") }
     var isStarting by remember { mutableStateOf(false) }
@@ -211,6 +225,26 @@ fun StartCallScreen(
 
             AnimatedVisibility(visible = showServerOptions) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!isEmulator) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = tokenServerUrl.contains("127.0.0.1"),
+                                onClick = {
+                                    tokenServerUrl = "http://127.0.0.1:8080"
+                                    serverUrl = "ws://127.0.0.1:7880"
+                                },
+                                label = { Text("USB (127.0.0.1)") }
+                            )
+                            FilterChip(
+                                selected = tokenServerUrl.contains("192.168."),
+                                onClick = {
+                                    tokenServerUrl = "http://192.168.1.5:8080"
+                                    serverUrl = "ws://192.168.1.5:7880"
+                                },
+                                label = { Text("Wi-Fi LAN (192.168.1.5)") }
+                            )
+                        }
+                    }
                     if (!isEmulator && (serverUrl.contains("10.0.2.2") || tokenServerUrl.contains("10.0.2.2"))) {
                         Card(
                             colors = CardDefaults.cardColors(

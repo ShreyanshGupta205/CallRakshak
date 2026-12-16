@@ -5,6 +5,7 @@ import com.scamshield.app.data.local.DetectionEntity
 import com.scamshield.app.data.preferences.UserPreferencesRepository
 import com.scamshield.app.model.ScamType
 import com.scamshield.app.model.ThreatLevel
+import com.scamshield.app.service.AlertNotificationManager
 import com.scamshield.app.service.AlertSoundManager
 import com.scamshield.app.speech.DualSpeechRecognitionCoordinator
 import com.scamshield.app.speech.LiveTranscriptSegment
@@ -30,6 +31,7 @@ class RealTimeProtectionCoordinator @Inject constructor(
     private val speechCoordinator: DualSpeechRecognitionCoordinator,
     private val riskEngine: CallRakshakRiskEngine,
     private val alertSoundManager: AlertSoundManager,
+    private val alertNotificationManager: AlertNotificationManager,
     private val userPreferencesRepository: UserPreferencesRepository,
     private val detectionDao: DetectionDao
 ) {
@@ -114,7 +116,7 @@ class RealTimeProtectionCoordinator @Inject constructor(
 
         if (assessment.primaryCategory != lastAlertCategory) {
             lastAlertCategory = assessment.primaryCategory
-            triggerFeedback(assessment.threatLevel)
+            triggerFeedback(assessment, uiModel)
             persistMetadataOnly(assessment)
         }
     }
@@ -141,8 +143,18 @@ class RealTimeProtectionCoordinator @Inject constructor(
         markedSafeForCurrentCall = false
     }
 
-    private suspend fun triggerFeedback(level: ThreatLevel) {
+    private suspend fun triggerFeedback(
+        assessment: CallRakshakRiskAssessment,
+        uiModel: ScamAlertUiModel
+    ) {
+        val level = assessment.threatLevel
         val prefs = runCatching { userPreferencesRepository.userPreferences.first() }.getOrNull()
+        alertNotificationManager.showLiveScamNotification(
+            headline = uiModel.headline,
+            category = uiModel.scamCategory,
+            reason = uiModel.reason,
+            level = level
+        )
         val allowSound = prefs?.soundOnAlert ?: true
         val allowVibrate = prefs?.vibrateOnAlert ?: true
         if (!allowSound && !allowVibrate) return

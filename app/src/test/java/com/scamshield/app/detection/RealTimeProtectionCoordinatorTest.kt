@@ -8,6 +8,7 @@ import com.scamshield.app.data.local.AppDatabase
 import com.scamshield.app.data.preferences.UserPreferencesRepository
 import com.scamshield.app.language.HinglishNormalizer
 import com.scamshield.app.model.ThreatLevel
+import com.scamshield.app.service.AlertNotificationManager
 import com.scamshield.app.service.AlertSoundManager
 import com.scamshield.app.speech.DecodedSpeechResult
 import com.scamshield.app.speech.DualSpeechRecognitionCoordinator
@@ -57,10 +58,12 @@ class RealTimeProtectionCoordinatorTest {
             pipeline,
             ScriptedBackend("I am calling from your bank. Please share your OTP immediately.")
         )
+        val alertSound = AlertSoundManager(context)
         val coordinator = RealTimeProtectionCoordinator(
             speechCoordinator = speech,
             riskEngine = CallRakshakRiskEngine(HinglishNormalizer()),
-            alertSoundManager = AlertSoundManager(context),
+            alertSoundManager = alertSound,
+            alertNotificationManager = AlertNotificationManager(context, alertSound),
             userPreferencesRepository = UserPreferencesRepository(context),
             detectionDao = db.detectionDao()
         )
@@ -97,10 +100,12 @@ class RealTimeProtectionCoordinatorTest {
             pipeline,
             ScriptedBackend("Hey, I reached home safely. Never share your OTP with strangers.")
         )
+        val alertSound = AlertSoundManager(context)
         val coordinator = RealTimeProtectionCoordinator(
             speechCoordinator = speech,
             riskEngine = CallRakshakRiskEngine(HinglishNormalizer()),
-            alertSoundManager = AlertSoundManager(context),
+            alertSoundManager = alertSound,
+            alertNotificationManager = AlertNotificationManager(context, alertSound),
             userPreferencesRepository = UserPreferencesRepository(context),
             detectionDao = db.detectionDao()
         )
