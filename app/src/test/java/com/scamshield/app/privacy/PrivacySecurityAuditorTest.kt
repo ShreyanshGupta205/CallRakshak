@@ -40,7 +40,7 @@ class PrivacySecurityAuditorTest {
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        val lifecycle = DataLifecycleManager(context, db.detectionDao())
+        val lifecycle = DataLifecycleManager(context, db.detectionDao(), db.messageScanDao())
         val pipeline = DualAudioPipeline()
         val speech = DualSpeechRecognitionCoordinator(pipeline, dummyBackend)
         val auditor = PrivacySecurityAuditor(context, lifecycle, pipeline, speech)

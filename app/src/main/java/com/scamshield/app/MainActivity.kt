@@ -46,9 +46,15 @@ import androidx.navigation.navArgument
 import com.scamshield.app.audio.SpeakerIdentity
 import com.scamshield.app.calling.CallSessionState
 import com.scamshield.app.data.local.DetectionEntity
+import com.scamshield.app.data.local.MessageScanEntity
 import com.scamshield.app.data.preferences.SensitivityLevel
 import com.scamshield.app.data.preferences.UserPreferencesData
 import com.scamshield.app.data.preferences.UserPreferencesRepository
+import com.scamshield.app.detection.CallRakshakRiskEngine
+import com.scamshield.app.language.HinglishNormalizer
+import com.scamshield.app.messages.MessageScanResult
+import com.scamshield.app.messages.ShareMessageIntentParser
+import com.scamshield.app.messages.SmsScamAnalyzer
 import com.scamshield.app.model.ThreatLevel
 import com.scamshield.app.permission.PermissionManager
 import com.scamshield.app.privacy.StoredDataSummary
@@ -85,6 +91,7 @@ import com.scamshield.app.ui.screens.ViewAllDataScreen
 import com.scamshield.app.ui.theme.CallRakshakTheme
 import com.scamshield.app.ui.viewmodel.CallViewModel
 import com.scamshield.app.ui.viewmodel.DashboardViewModel
+import com.scamshield.app.ui.viewmodel.MessagesViewModel
 import com.scamshield.app.ui.viewmodel.PrivacyViewModel
 import com.scamshield.app.ui.viewmodel.SettingsViewModel
 import com.scamshield.app.ui.viewmodel.TelecomPhoneViewModel
@@ -114,6 +121,8 @@ class MainActivity : ComponentActivity() {
 
     private var dialEventSeq = 0L
     private var latestDialIntentEvent by mutableStateOf<DialIntentEvent?>(null)
+    private var shareEventSeq = 0L
+    private var latestSharedTextEvent by mutableStateOf<SharedTextEvent?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -126,6 +135,7 @@ class MainActivity : ComponentActivity() {
                     permissionManager = permissionManager,
                     userPreferencesRepository = userPreferencesRepository,
                     latestDialIntentEvent = latestDialIntentEvent,
+                    latestSharedTextEvent = latestSharedTextEvent,
                     onStartProtection = { startProtectionService() }
                 )
             }
@@ -151,6 +161,11 @@ class MainActivity : ComponentActivity() {
             dialEventSeq += 1L
             latestDialIntentEvent = DialIntentEvent(id = dialEventSeq, parsed = parsed)
         }
+        val shared = ShareMessageIntentParser.parse(incomingIntent)
+        if (shared.isShareIntent) {
+            shareEventSeq += 1L
+            latestSharedTextEvent = SharedTextEvent(id = shareEventSeq, text = shared.text)
+        }
     }
 
     private fun startProtectionService() {
@@ -165,6 +180,11 @@ data class DialIntentEvent(
     val parsed: ParsedDialIntent
 )
 
+data class SharedTextEvent(
+    val id: Long,
+    val text: String
+)
+
 /**
  * Main app composable with CallRakshak navigation, onboarding, and LiveKit CallViewModel.
  */
@@ -173,6 +193,7 @@ fun ScamShieldApp(
     permissionManager: PermissionManager,
     userPreferencesRepository: UserPreferencesRepository,
     latestDialIntentEvent: DialIntentEvent? = null,
+    latestSharedTextEvent: SharedTextEvent? = null,
     onStartProtection: () -> Unit
 ) {
     var showOnboarding by remember { mutableStateOf<Boolean?>(null) }
@@ -196,6 +217,7 @@ fun ScamShieldApp(
     val settingsViewModel: SettingsViewModel = hiltViewModel()
     val privacyViewModel: PrivacyViewModel = hiltViewModel()
     val telecomPhoneViewModel: TelecomPhoneViewModel = hiltViewModel()
+    val messagesViewModel: MessagesViewModel = hiltViewModel()
 
     val callSession by callViewModel.sessionState.collectAsState()
     val liveSegments by callViewModel.liveTranscripts.collectAsState()
@@ -216,6 +238,10 @@ fun ScamShieldApp(
     val storedDetections by dashboardViewModel.detections.collectAsState()
     val latestStoredAlert by dashboardViewModel.latestAlertUiModel.collectAsState()
     val storedDataSummary by privacyViewModel.storedDataSummary.collectAsState()
+    val msgInputText by messagesViewModel.inputText.collectAsState()
+    val msgWasShared by messagesViewModel.wasSharedInput.collectAsState()
+    val msgLatestResult by messagesViewModel.latestResult.collectAsState()
+    val msgScanHistory by messagesViewModel.scanHistory.collectAsState()
 
     var lastCallParams by remember { mutableStateOf<StartCallParams?>(null) }
     var dialPrefillNumber by remember {
@@ -327,6 +353,17 @@ fun ScamShieldApp(
             dialPrefillNumber = num
             openedFromDialIntent = false
         },
+        latestSharedTextEvent = latestSharedTextEvent,
+        messageInputText = msgInputText,
+        messageWasShared = msgWasShared,
+        messageScanResult = msgLatestResult,
+        messageScanHistory = msgScanHistory,
+        onSharedTextHandled = { sharedText -> messagesViewModel.applySharedText(sharedText) },
+        onMessageInputChange = { txt -> messagesViewModel.updateInputText(txt) },
+        onScanMessageClick = { messagesViewModel.scanCurrentMessage() },
+        onClearMessageClick = { messagesViewModel.clearCurrentScan() },
+        onDeleteMessageScanRecord = { id -> messagesViewModel.deleteScanRecord(id) },
+        onClearMessageScanHistory = { messagesViewModel.clearScanHistory() },
         onRefreshStoredData = { privacyViewModel.loadStoredData() },
         onDeleteStoredLog = { id -> privacyViewModel.deleteDetectionLog(id) }
     )
@@ -393,6 +430,17 @@ fun CallRakshakNavHost(
     hasCallLogPermission: Boolean = false,
     onRefreshCallHistory: () -> Unit = {},
     onDialPrefillRequested: (String) -> Unit = {},
+    latestSharedTextEvent: SharedTextEvent? = null,
+    messageInputText: String? = null,
+    messageWasShared: Boolean = false,
+    messageScanResult: MessageScanResult? = null,
+    messageScanHistory: List<MessageScanEntity> = emptyList(),
+    onSharedTextHandled: (String) -> Unit = {},
+    onMessageInputChange: ((String) -> Unit)? = null,
+    onScanMessageClick: (() -> Unit)? = null,
+    onClearMessageClick: (() -> Unit)? = null,
+    onDeleteMessageScanRecord: (Long) -> Unit = {},
+    onClearMessageScanHistory: () -> Unit = {},
     onRefreshStoredData: () -> Unit = {},
     onDeleteStoredLog: (Long) -> Unit = {}
 ) {
@@ -403,6 +451,13 @@ fun CallRakshakNavHost(
     var activeAlert by remember { mutableStateOf(ScamAlertUiModel.noActiveAlert()) }
     var testFallbackSession by remember { mutableStateOf(CallSessionState()) }
     var handledDialEventId by remember { mutableStateOf(0L) }
+    var handledShareEventId by remember { mutableStateOf(0L) }
+    var localMessageInput by remember { mutableStateOf("") }
+    var localMessageResult by remember { mutableStateOf<MessageScanResult?>(null) }
+    val fallbackAnalyzer = remember {
+        val norm = HinglishNormalizer()
+        SmsScamAnalyzer(norm, CallRakshakRiskEngine(norm))
+    }
     var resolvedDialPrefill by remember(dialPrefillNumber) { mutableStateOf(dialPrefillNumber) }
     fun requestDialPrefill(number: String) {
         resolvedDialPrefill = number
@@ -420,13 +475,30 @@ fun CallRakshakNavHost(
     }
     val showMainBottomNav = currentRoute in topLevelTabs.map { it.first }
 
-    LaunchedEffect(latestDialIntentEvent?.id) {
+    LaunchedEffect(latestDialIntentEvent?.id, currentRoute) {
+        if (currentRoute == null) return@LaunchedEffect
         val event = latestDialIntentEvent ?: return@LaunchedEffect
         if (event.parsed.isDialIntent && event.id != handledDialEventId) {
             handledDialEventId = event.id
             onDialIntentHandled(event.parsed)
             if (navController.currentDestination?.route != Screen.Dialer.route) {
                 navController.navigate(Screen.Dialer.route) {
+                    launchSingleTop = true
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(latestSharedTextEvent?.id, currentRoute) {
+        if (currentRoute == null) return@LaunchedEffect
+        val event = latestSharedTextEvent ?: return@LaunchedEffect
+        if (event.text.isNotBlank() && event.id != handledShareEventId) {
+            handledShareEventId = event.id
+            localMessageInput = event.text
+            localMessageResult = null
+            onSharedTextHandled(event.text)
+            if (navController.currentDestination?.route != Screen.Messages.route) {
+                navController.navigate(Screen.Messages.route) {
                     launchSingleTop = true
                 }
             }
@@ -847,6 +919,31 @@ fun CallRakshakNavHost(
 
             composable(Screen.Messages.route) {
                 MessagesHubScreen(
+                    inputText = messageInputText ?: localMessageInput,
+                    wasSharedInput = messageWasShared || handledShareEventId > 0L,
+                    latestResult = messageScanResult ?: localMessageResult,
+                    scanHistory = messageScanHistory,
+                    onInputChange = { updated ->
+                        localMessageInput = updated
+                        onMessageInputChange?.invoke(updated)
+                    },
+                    onScanClick = {
+                        if (onScanMessageClick != null) {
+                            onScanMessageClick()
+                        } else {
+                            localMessageResult = fallbackAnalyzer.analyzeMessage(
+                                rawMessage = localMessageInput,
+                                wasShared = handledShareEventId > 0L
+                            )
+                        }
+                    },
+                    onClearInput = {
+                        localMessageInput = ""
+                        localMessageResult = null
+                        onClearMessageClick?.invoke()
+                    },
+                    onDeleteScanRecord = onDeleteMessageScanRecord,
+                    onClearHistory = onClearMessageScanHistory,
                     onOpenDemoMode = { navController.navigate(Screen.DemoMode.route) },
                     onOpenPrivacyCentre = { navController.navigate(Screen.Privacy.route) }
                 )

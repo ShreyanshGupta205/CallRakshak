@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.scamshield.app.data.local.AppDatabase
 import com.scamshield.app.data.local.DetectionDao
+import com.scamshield.app.data.local.MessageScanDao
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +42,8 @@ import javax.inject.Singleton
 @Singleton
 class DataLifecycleManager @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val detectionDao: DetectionDao
+    private val detectionDao: DetectionDao,
+    private val messageScanDao: MessageScanDao
 ) {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
@@ -88,8 +90,9 @@ class DataLifecycleManager @Inject constructor(
      * Nuclear option: Delete ALL app data.
      */
     suspend fun deleteEverything() {
-        // Delete all detection logs
+        // Delete all detection logs & message scan metadata
         detectionDao.deleteAll()
+        messageScanDao.deleteAll()
 
         // Clear shared preferences
         context.getSharedPreferences("scam_shield_prefs", Context.MODE_PRIVATE)
