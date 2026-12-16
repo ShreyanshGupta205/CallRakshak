@@ -83,8 +83,9 @@ fun StartCallScreen(
     var tokenServerUrl by remember { mutableStateOf(CallSessionState.DEFAULT_TOKEN_SERVER_URL) }
     var manualToken by remember { mutableStateOf("") }
     var e2eePassphrase by remember { mutableStateOf("") }
+    var isStarting by remember { mutableStateOf(false) }
 
-    val canJoin = roomId.isNotBlank() && participantName.isNotBlank() && consentChecked
+    val canJoin = roomId.isNotBlank() && participantName.isNotBlank() && consentChecked && !isStarting
 
     Scaffold(
         topBar = {
@@ -283,7 +284,9 @@ fun StartCallScreen(
 
             Button(
                 onClick = {
-                    onStartCall(
+                    if (!isStarting) {
+                        isStarting = true
+                        onStartCall(
                         StartCallParams(
                             roomId = roomId.ifBlank { "rakshak-demo" },
                             participantName = participantName.ifBlank { "User" },
@@ -293,7 +296,8 @@ fun StartCallScreen(
                             manualToken = manualToken.takeIf { it.isNotBlank() },
                             e2eePassphrase = e2eePassphrase.takeIf { it.isNotBlank() }
                         )
-                    )
+                        )
+                    }
                 },
                 enabled = canJoin,
                 modifier = Modifier

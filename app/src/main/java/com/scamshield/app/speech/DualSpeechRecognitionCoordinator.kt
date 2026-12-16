@@ -2,6 +2,7 @@ package com.scamshield.app.speech
 
 import android.util.Log
 import com.scamshield.app.audio.AudioFrame
+import com.scamshield.app.audio.BoundedAudioQueue
 import com.scamshield.app.audio.DualAudioPipeline
 import com.scamshield.app.audio.SpeakerIdentity
 import com.scamshield.app.stt.ConversationWindow
@@ -85,7 +86,7 @@ class DualSpeechRecognitionCoordinator @Inject constructor(
             val vad = localVad ?: return@launch
             val tracker = StreamRecognitionWorker(SpeakerIdentity.LOCAL_USER, vad)
             dualAudioPipeline.localFrames.collect { frame ->
-                tracker.onFrame(frame)
+                drainAndProcess(dualAudioPipeline.localQueue, frame, tracker)
             }
         }
 
@@ -93,7 +94,7 @@ class DualSpeechRecognitionCoordinator @Inject constructor(
             val vad = remoteVad ?: return@launch
             val tracker = StreamRecognitionWorker(SpeakerIdentity.REMOTE_CALLER, vad)
             dualAudioPipeline.remoteFrames.collect { frame ->
-                tracker.onFrame(frame)
+                drainAndProcess(dualAudioPipeline.remoteQueue, frame, tracker)
             }
         }
 
@@ -122,6 +123,23 @@ class DualSpeechRecognitionCoordinator @Inject constructor(
         }
     }
 
+    private suspend fun drainAndProcess(
+        queue: BoundedAudioQueue,
+        fallbackFrame: AudioFrame,
+        tracker: StreamRecognitionWorker
+    ) {
+        val batch = queue.drainUpTo(BoundedAudioQueue.DEFAULT_CAPACITY)
+        if (batch.isNotEmpty()) {
+            for (queued in batch) {
+                if (tracker.shouldProcess(queued)) {
+                    tracker.onFrame(queued)
+                }
+            }
+        } else if (tracker.shouldProcess(fallbackFrame)) {
+            tracker.onFrame(fallbackFrame)
+        }
+    }
+
     private inner class StreamRecognitionWorker(
         private val speaker: SpeakerIdentity,
         private val vad: VadSegmenter
@@ -129,6 +147,14 @@ class DualSpeechRecognitionCoordinator @Inject constructor(
         private val partialSamples = ArrayList<Float>(16_000 * 5)
         private var speechStartAudioTimestampMs: Long = 0L
         private var lastPartialDecodeMs: Long = 0L
+        private var lastProcessedSeq: Long = 0L
+
+        fun shouldProcess(frame: AudioFrame): Boolean {
+            if (frame.sequenceNumber == 0L) return true
+            if (frame.sequenceNumber <= lastProcessedSeq) return false
+            lastProcessedSeq = frame.sequenceNumber
+            return true
+        }
 
         suspend fun onFrame(frame: AudioFrame) {
             val floatSamples = FloatArray(frame.samples16k.size) { i ->

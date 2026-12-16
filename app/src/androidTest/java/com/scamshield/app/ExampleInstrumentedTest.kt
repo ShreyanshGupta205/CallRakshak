@@ -19,6 +19,6 @@ class ExampleInstrumentedTest {
     fun useAppContext() {
         // Context of the app under test.
         val appContext = InstrumentationRegistry.getInstrumentation().targetContext
-        assertEquals("com.scamshield.app", appContext.packageName)
+        assertEquals("com.callrakshak.app", appContext.packageName)
     }
 }

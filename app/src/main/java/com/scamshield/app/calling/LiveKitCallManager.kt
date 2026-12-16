@@ -21,15 +21,19 @@ import io.livekit.android.room.Room
 import io.livekit.android.room.track.LocalAudioTrack
 import io.livekit.android.room.track.RemoteAudioTrack
 import io.livekit.android.room.track.Track
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -46,12 +50,15 @@ class LiveKitCallManager @Inject constructor(
     private val dualAudioPipeline: DualAudioPipeline
 ) {
     private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
+    private val callMutex = Mutex()
 
     private val _sessionState = MutableStateFlow(CallSessionState())
     val sessionState: StateFlow<CallSessionState> = _sessionState.asStateFlow()
 
     private var room: Room? = null
     private var eventJob: Job? = null
+    @Volatile
+    private var activeJoinJob: Job? = null
     private var audioProcessorOptions: AudioProcessorOptions? = dualAudioPipeline.audioProcessorOptions
     private var onRemoteAudioTrackChanged: ((RemoteAudioTrack?) -> Unit)? = null
     private var onLocalAudioTrackChanged: ((LocalAudioTrack?) -> Unit)? = null
@@ -74,7 +81,30 @@ class LiveKitCallManager @Inject constructor(
         manualToken: String? = null,
         e2eePassphrase: String? = null
     ) {
-        disconnect()
+        activeJoinJob?.cancel()
+        val currentJob = currentCoroutineContext()[Job]
+        activeJoinJob = currentJob
+        callMutex.withLock {
+            joinCallLocked(
+                serverUrl = serverUrl,
+                tokenServerUrl = tokenServerUrl,
+                roomName = roomName,
+                participantName = participantName,
+                manualToken = manualToken,
+                e2eePassphrase = e2eePassphrase
+            )
+        }
+    }
+
+    private suspend fun joinCallLocked(
+        serverUrl: String,
+        tokenServerUrl: String,
+        roomName: String,
+        participantName: String,
+        manualToken: String? = null,
+        e2eePassphrase: String? = null
+    ) {
+        disconnectLocked()
 
         val cleanRoom = roomName.trim()
         val cleanName = participantName.trim()
@@ -216,6 +246,10 @@ class LiveKitCallManager @Inject constructor(
                     errorMessage = null
                 )
             }
+        } catch (e: CancellationException) {
+            Log.d(TAG, "LiveKit joinCall cancelled")
+            cleanupRoomOnly()
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "LiveKit connect failed", e)
             cleanupRoomOnly()
@@ -371,6 +405,16 @@ class LiveKitCallManager @Inject constructor(
     }
 
     fun disconnect() {
+        activeJoinJob?.cancel()
+        activeJoinJob = null
+        scope.launch {
+            callMutex.withLock {
+                disconnectLocked()
+            }
+        }
+    }
+
+    private fun disconnectLocked() {
         onRemoteAudioTrackChanged?.invoke(null)
         onLocalAudioTrackChanged?.invoke(null)
         cleanupRoomOnly()

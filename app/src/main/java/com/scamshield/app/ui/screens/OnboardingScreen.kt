@@ -168,7 +168,7 @@ private fun WelcomeContent(onContinue: () -> Unit) {
     Spacer(modifier = Modifier.height(32.dp))
 
     Text(
-        text = "Welcome to\nScam Shield",
+        text = "Welcome to\nCallRakshak",
         style = MaterialTheme.typography.displaySmall,
         color = MaterialTheme.colorScheme.onBackground,
         textAlign = TextAlign.Center
@@ -475,9 +475,9 @@ private fun SuccessContent(
 
     Text(
         text = if (hasAllPermissions) {
-            "Scam Shield is now watching your calls. We'll warn you if we detect anything suspicious."
+            "CallRakshak is now watching your calls. We'll warn you if we detect anything suspicious."
         } else {
-            "Scam Shield is set up with basic protection. You can enable more features in Settings."
+            "CallRakshak is set up with basic protection. You can enable more features in Settings."
         },
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
