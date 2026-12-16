@@ -67,7 +67,7 @@ class CallRakshakUiTest {
         composeRule.onNodeWithText("Mic Muted").assertIsDisplayed()
 
         // Navigate Active Call -> Scam Alert
-        composeRule.onNodeWithText("Preview Scam Alert Screen").performClick()
+        composeRule.onNodeWithText("Preview Alert").performClick()
         composeRule.mainClock.advanceTimeBy(1000L)
         composeRule.onNodeWithText("SCAM RISK DETECTED").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("END CALL NOW").performScrollTo().assertIsDisplayed()

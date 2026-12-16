@@ -3,6 +3,7 @@ package com.scamshield.app.calling
 import android.content.Context
 import android.media.AudioManager
 import android.util.Log
+import com.scamshield.app.audio.DualAudioPipeline
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.livekit.android.AudioOptions
 import io.livekit.android.ConnectOptions
@@ -39,7 +40,8 @@ import javax.inject.Singleton
 @Singleton
 class LiveKitCallManager @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val tokenClient: LiveKitTokenClient
+    private val tokenClient: LiveKitTokenClient,
+    private val dualAudioPipeline: DualAudioPipeline
 ) {
     private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
 
@@ -48,7 +50,7 @@ class LiveKitCallManager @Inject constructor(
 
     private var room: Room? = null
     private var eventJob: Job? = null
-    private var audioProcessorOptions: AudioProcessorOptions? = null
+    private var audioProcessorOptions: AudioProcessorOptions? = dualAudioPipeline.audioProcessorOptions
     private var onRemoteAudioTrackChanged: ((RemoteAudioTrack?) -> Unit)? = null
     private var onLocalAudioTrackChanged: ((LocalAudioTrack?) -> Unit)? = null
 
@@ -379,6 +381,7 @@ class LiveKitCallManager @Inject constructor(
             Log.e(TAG, "Error releasing LiveKit room", e)
         }
         room = null
+        dualAudioPipeline.reset()
     }
 
     companion object {

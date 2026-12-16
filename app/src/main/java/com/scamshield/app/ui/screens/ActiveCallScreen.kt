@@ -88,6 +88,7 @@ fun ActiveCallScreen(
     onToggleMute: () -> Unit = {},
     onToggleSpeaker: () -> Unit = {},
     onRetryConnect: () -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
     onEndCall: () -> Unit,
     onInspectAlert: () -> Unit
 ) {
@@ -319,14 +320,27 @@ fun ActiveCallScreen(
                 }
             }
 
-            OutlinedButton(
-                onClick = onInspectAlert,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Default.Warning, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Preview Scam Alert Screen")
+                OutlinedButton(
+                    onClick = onInspectAlert,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.Warning, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Preview Alert")
+                }
+
+                OutlinedButton(
+                    onClick = onOpenDiagnostics,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Audio Streams")
+                }
             }
 
             Row(

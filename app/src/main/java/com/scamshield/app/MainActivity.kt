@@ -29,6 +29,7 @@ import com.scamshield.app.data.preferences.UserPreferencesRepository
 import com.scamshield.app.permission.PermissionManager
 import com.scamshield.app.service.CallMonitorService
 import com.scamshield.app.ui.screens.ActiveCallScreen
+import com.scamshield.app.ui.screens.AudioDiagnosticsScreen
 import com.scamshield.app.ui.screens.DashboardScreen
 import com.scamshield.app.ui.screens.DemoModeScreen
 import com.scamshield.app.ui.screens.DetectionDetailScreen
@@ -276,6 +277,9 @@ fun CallRakshakNavHost(
                         }
                     },
                     onRetryConnect = onRetryConnect,
+                    onOpenDiagnostics = {
+                        navController.navigate(Screen.AudioDiagnostics.route)
+                    },
                     onEndCall = {
                         onEndCall()
                         navController.popBackStack(Screen.Dashboard.route, inclusive = false)
@@ -346,6 +350,12 @@ fun CallRakshakNavHost(
                     onNavigateBack = { navController.popBackStack() }
                 )
             }
+
+            composable(Screen.AudioDiagnostics.route) {
+                AudioDiagnosticsScreen(
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
         }
     }
 }
@@ -366,6 +376,7 @@ sealed class Screen(val route: String) {
     data object Settings : Screen("settings")
     data object History : Screen("history")
     data object Privacy : Screen("privacy")
+    data object AudioDiagnostics : Screen("audio_diagnostics")
     data object DetectionDetail : Screen("detection/{id}") {
         fun createRoute(id: Long) = "detection/$id"
     }
