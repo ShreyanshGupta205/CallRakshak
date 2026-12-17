@@ -678,6 +678,7 @@ export function CallRakshakLandingPage() {
           <a href="#about">Modes</a>
           <a href="#library">Screens</a>
           <a href="#portraits">Stack</a>
+          <a href="#demo-video">Video</a>
         </nav>
         <div className="daytake-header-actions">
           <a
@@ -1057,6 +1058,49 @@ export function CallRakshakLandingPage() {
             Inspect the Kotlin codebase on GitHub <ArrowUpRight aria-hidden="true" />
           </a>
         </section>
+
+        <section className="daytake-video-section daytake-wrap" id="demo-video" aria-labelledby="daytake-video-title">
+          <div className="daytake-video-head">
+            <div>
+              <span className="daytake-video-kicker">Project Walkthrough · 2m 12s · With Audio</span>
+              <h2 id="daytake-video-title">Watch CallRakshak in action.</h2>
+              <p>
+                Architecture workflow, default Android dialer &amp; SIM screening, real Hinglish{" "}
+                <code>Whisper Tiny INT8</code> scam detection audio, and verified test runs.
+              </p>
+            </div>
+            <div className="daytake-video-actions">
+              <a
+                className="daytake-release-link"
+                href={REPO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                github.com/ShreyanshGupta205/CallRakshak <ArrowUpRight aria-hidden="true" />
+              </a>
+              <a
+                className="daytake-release-download"
+                href="https://github.com/ShreyanshGupta205/CallRakshak/releases/download/v1.0.0/CallRakshak_Demo.mp4"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Download aria-hidden="true" /> Download MP4
+              </a>
+            </div>
+          </div>
+          <div className="daytake-video-frame">
+            <video
+              className="daytake-video-player"
+              controls
+              playsInline
+              preload="metadata"
+              poster="/media/demo_poster.jpg"
+              src="/media/CallRakshak_Demo.mp4"
+            >
+              Your browser does not support HTML5 video playback.
+            </video>
+          </div>
+        </section>
       </main>
       <footer className="daytake-footer daytake-wrap">
         <div>
@@ -1070,6 +1114,7 @@ export function CallRakshakLandingPage() {
           <a href="#about">Modes</a>
           <a href="#library">Screens</a>
           <a href="#portraits">Stack</a>
+          <a href="#demo-video">Video</a>
           <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
             GitHub
           </a>

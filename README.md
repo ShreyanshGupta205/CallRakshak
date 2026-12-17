@@ -10,7 +10,7 @@
 [![Tests](https://img.shields.io/badge/Tests-65%2F65%20Unit%2FUI%20%C2%B7%201%2F1%20AndroidTest-059669?style=flat-square)](docs/TESTING_REPORT.md)
 [![License](https://img.shields.io/badge/License-MIT-4b5b78?style=flat-square)](LICENSE)
 
-[**Download APK (v1.0.0 · 324.66 MB)**](https://github.com/ShreyanshGupta205/CallRakshak/releases/download/v1.0.0/app-debug.apk) · [**Release Notes**](https://github.com/ShreyanshGupta205/CallRakshak/releases/tag/v1.0.0) · [**Demo Video (MP4)**](https://github.com/ShreyanshGupta205/CallRakshak/blob/main/docs/demo/CallRakshak_Demo.mp4) · [**Architecture**](docs/ARCHITECTURE.md) · [**Testing Report**](docs/TESTING_REPORT.md) · [**Landing Website**](Website/)
+[**Download APK (v1.0.0 · 324.66 MB)**](https://github.com/ShreyanshGupta205/CallRakshak/releases/download/v1.0.0/app-debug.apk) · [**Release Notes**](https://github.com/ShreyanshGupta205/CallRakshak/releases/tag/v1.0.0) · [**▶ Watch Demo Video (With Audio)**](https://callrakshak-one.vercel.app/#demo-video) · [**Architecture**](docs/ARCHITECTURE.md) · [**Testing Report**](docs/TESTING_REPORT.md) · [**Landing Website**](https://callrakshak-one.vercel.app/)
 
 </div>
 
@@ -30,9 +30,9 @@ A **2m 12s (1080p MP4)** walkthrough covering Android's cellular audio boundary,
 
 <div align="center">
 
-[![Watch CallRakshak Demo Video](docs/demo/demo_poster.jpg)](https://github.com/ShreyanshGupta205/CallRakshak/blob/main/docs/demo/CallRakshak_Demo.mp4)
+[![Watch CallRakshak Demo Video (Full 1080p with Audio)](docs/demo/demo_preview.gif)](https://callrakshak-one.vercel.app/#demo-video)
 
-[**▶ Watch Video on GitHub**](https://github.com/ShreyanshGupta205/CallRakshak/blob/main/docs/demo/CallRakshak_Demo.mp4) · [**Download MP4 (1080p · 10.89 MB)**](https://github.com/ShreyanshGupta205/CallRakshak/raw/main/docs/demo/CallRakshak_Demo.mp4) · [Local Repo File](docs/demo/CallRakshak_Demo.mp4)
+[**▶ Watch Full Video with Audio (Web Player)**](https://callrakshak-one.vercel.app/#demo-video) · [**Download MP4 (1080p · 10.89 MB)**](https://github.com/ShreyanshGupta205/CallRakshak/releases/download/v1.0.0/CallRakshak_Demo.mp4) · [Local Repo File](docs/demo/CallRakshak_Demo.mp4)
 
 </div>
 
@@ -183,6 +183,9 @@ CallRakshak/
 
 ### 3. Build Android App & Landing Website from Source
 ```powershell
+git clone https://github.com/ShreyanshGupta205/CallRakshak.git
+cd CallRakshak
+
 # Android unit/UI tests + Debug APK
 .\gradlew.bat testDebugUnitTest assembleDebug
 

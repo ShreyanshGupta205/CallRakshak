@@ -30,7 +30,7 @@
   ],
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/((?!media/|assets/).*)",
       "destination": "/index.html"
     }
   ]
