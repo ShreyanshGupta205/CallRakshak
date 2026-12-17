@@ -10,7 +10,7 @@
 [![Tests](https://img.shields.io/badge/Tests-65%2F65%20Unit%2FUI%20%C2%B7%201%2F1%20AndroidTest-059669?style=flat-square)](docs/TESTING_REPORT.md)
 [![License](https://img.shields.io/badge/License-MIT-4b5b78?style=flat-square)](LICENSE)
 
-[**Download APK (v1.0.0 · 324.66 MB)**](https://github.com/ShreyanshGupta205/CallRakshak/releases/download/v1.0.0/app-debug.apk) · [**Release Notes**](https://github.com/ShreyanshGupta205/CallRakshak/releases/tag/v1.0.0) · [**Demo Video (MP4)**](https://github.com/ShreyanshGupta205/CallRakshak/raw/main/docs/demo/CallRakshak_Demo.mp4) · [**Architecture**](docs/ARCHITECTURE.md) · [**Testing Report**](docs/TESTING_REPORT.md) · [**Landing Website**](Website/)
+[**Download APK (v1.0.0 · 324.66 MB)**](https://github.com/ShreyanshGupta205/CallRakshak/releases/download/v1.0.0/app-debug.apk) · [**Release Notes**](https://github.com/ShreyanshGupta205/CallRakshak/releases/tag/v1.0.0) · [**Demo Video (MP4)**](https://github.com/ShreyanshGupta205/CallRakshak/blob/main/docs/demo/CallRakshak_Demo.mp4) · [**Architecture**](docs/ARCHITECTURE.md) · [**Testing Report**](docs/TESTING_REPORT.md) · [**Landing Website**](Website/)
 
 </div>
 
@@ -30,9 +30,9 @@ A **2m 12s (1080p MP4)** walkthrough covering Android's cellular audio boundary,
 
 <div align="center">
 
-[![Watch CallRakshak Demo Video](docs/demo/demo_poster.jpg)](https://github.com/ShreyanshGupta205/CallRakshak/raw/main/docs/demo/CallRakshak_Demo.mp4)
+[![Watch CallRakshak Demo Video](docs/demo/demo_poster.jpg)](https://github.com/ShreyanshGupta205/CallRakshak/blob/main/docs/demo/CallRakshak_Demo.mp4)
 
-[**▶ Watch / Download `CallRakshak_Demo.mp4` (1080p · 11.36 MB)**](https://github.com/ShreyanshGupta205/CallRakshak/raw/main/docs/demo/CallRakshak_Demo.mp4) · [Local Repo File](docs/demo/CallRakshak_Demo.mp4)
+[**▶ Watch Video on GitHub**](https://github.com/ShreyanshGupta205/CallRakshak/blob/main/docs/demo/CallRakshak_Demo.mp4) · [**Download MP4 (1080p · 10.89 MB)**](https://github.com/ShreyanshGupta205/CallRakshak/raw/main/docs/demo/CallRakshak_Demo.mp4) · [Local Repo File](docs/demo/CallRakshak_Demo.mp4)
 
 </div>
 
