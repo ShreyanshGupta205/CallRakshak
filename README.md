@@ -10,7 +10,13 @@
 [![Tests](https://img.shields.io/badge/Tests-65%2F65%20Unit%2FUI%20%C2%B7%201%2F1%20AndroidTest-059669?style=flat-square)](docs/TESTING_REPORT.md)
 [![License](https://img.shields.io/badge/License-MIT-4b5b78?style=flat-square)](LICENSE)
 
-[**Download APK (v1.0.0 · 324.66 MB)**](https://github.com/ShreyanshGupta205/CallRakshak/releases/download/v1.0.0/app-debug.apk) · [**Release Notes**](https://github.com/ShreyanshGupta205/CallRakshak/releases/tag/v1.0.0) · [**▶ Watch Demo Video (With Audio)**](https://callrakshak-one.vercel.app/#demo-video) · [**Architecture**](docs/ARCHITECTURE.md) · [**Testing Report**](docs/TESTING_REPORT.md) · [**Landing Website**](https://callrakshak-one.vercel.app/)
+
+
+https://github.com/user-attachments/assets/cfd4dc14-a3c9-4928-9841-2622332587b9
+
+
+
+
 
 </div>
 
