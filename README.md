@@ -10,7 +10,7 @@
 [![Tests](https://img.shields.io/badge/Tests-65%2F65%20Unit%2FUI%20%C2%B7%201%2F1%20AndroidTest-059669?style=flat-square)](docs/TESTING_REPORT.md)
 [![License](https://img.shields.io/badge/License-MIT-4b5b78?style=flat-square)](LICENSE)
 
-[**Download APK (v1.0.0 · 324.66 MB)**](https://github.com/ShreyanshGupta205/CallRakshak/releases/download/v1.0.0/app-debug.apk) · [**Release Notes**](https://github.com/ShreyanshGupta205/CallRakshak/releases/tag/v1.0.0) · [**Architecture**](docs/ARCHITECTURE.md) · [**Testing Report**](docs/TESTING_REPORT.md) · [**Landing Website**](Website/)
+[**Download APK (v1.0.0 · 324.66 MB)**](https://github.com/ShreyanshGupta205/CallRakshak/releases/download/v1.0.0/app-debug.apk) · [**Release Notes**](https://github.com/ShreyanshGupta205/CallRakshak/releases/tag/v1.0.0) · [**Demo Video (MP4)**](https://github.com/ShreyanshGupta205/CallRakshak/raw/main/docs/demo/CallRakshak_Demo.mp4) · [**Architecture**](docs/ARCHITECTURE.md) · [**Testing Report**](docs/TESTING_REPORT.md) · [**Landing Website**](Website/)
 
 </div>
 
@@ -96,6 +96,20 @@ flowchart TB
    - Tap **Start Live Mic AI Check** and speak an English, Hindi, or Hinglish test phrase (e.g., *"Please share your OTP for KYC"*) to verify live on-device Whisper transcription, risk scoring, and notifications.
 6. **Reviewing History & Clearing Data (`Calls`, `Protection`, `Privacy Centre`):**
    - Check recent calls or flag/unflag numbers in **Calls**, view model readiness and detection history in **Protection**, and inspect or wipe local Room/DataStore records anytime in **Privacy Centre**.
+
+---
+
+## Demo & Walkthrough Video
+
+A **2m 12s (1080p MP4)** walkthrough covering Android's cellular audio boundary, animated Telecom + LiveKit + offline Whisper workflow, default dialer screens, live Hinglish scam-audio playback (`sample_02.wav`) triggering the Scam Alert UI, SMS scanner, Privacy Centre, and automated test / benchmark results:
+
+<div align="center">
+
+[![Watch CallRakshak Demo Video](docs/demo/demo_poster.jpg)](https://github.com/ShreyanshGupta205/CallRakshak/raw/main/docs/demo/CallRakshak_Demo.mp4)
+
+[**▶ Watch / Download `CallRakshak_Demo.mp4` (1080p · 11.36 MB)**](https://github.com/ShreyanshGupta205/CallRakshak/raw/main/docs/demo/CallRakshak_Demo.mp4) · [Local Repo File](docs/demo/CallRakshak_Demo.mp4)
+
+</div>
 
 ---
 
