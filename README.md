@@ -10,14 +10,6 @@
 [![Tests](https://img.shields.io/badge/Tests-65%2F65%20Unit%2FUI%20%C2%B7%201%2F1%20AndroidTest-059669?style=flat-square)](docs/TESTING_REPORT.md)
 [![License](https://img.shields.io/badge/License-MIT-4b5b78?style=flat-square)](LICENSE)
 
-
-
-https://github.com/user-attachments/assets/cfd4dc14-a3c9-4928-9841-2622332587b9
-
-
-
-
-
 </div>
 
 ---
@@ -34,12 +26,9 @@ https://github.com/user-attachments/assets/cfd4dc14-a3c9-4928-9841-2622332587b9
 
 A **2m 12s (1080p MP4)** walkthrough covering Android's cellular audio boundary, animated Telecom + LiveKit + offline Whisper workflow, default dialer screens, live Hinglish scam-audio playback (`sample_02.wav`) triggering the Scam Alert UI, SMS scanner, Privacy Centre, and automated test / benchmark results:
 
+https://github.com/user-attachments/assets/cfd4dc14-a3c9-4928-9841-2622332587b9
+
 <div align="center">
-
-[![Watch CallRakshak Demo Video (Full 1080p with Audio)](docs/demo/demo_preview.gif)](https://callrakshak-one.vercel.app/#demo-video)
-
-[**▶ Watch Full Video with Audio (Web Player)**](https://callrakshak-one.vercel.app/#demo-video) · [**Download MP4 (1080p · 10.89 MB)**](https://github.com/ShreyanshGupta205/CallRakshak/releases/download/v1.0.0/CallRakshak_Demo.mp4) · [Local Repo File](docs/demo/CallRakshak_Demo.mp4)
-
 </div>
 
 ---
